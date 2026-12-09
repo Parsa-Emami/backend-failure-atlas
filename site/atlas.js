@@ -6,6 +6,7 @@
     const engine = document.getElementById("engine");
     const count = document.getElementById("result-count");
     const empty = document.getElementById("no-results");
+    const clear = document.getElementById("clear-filters");
     const cards = [...document.querySelectorAll(".case-card")];
     const descriptions = cards.map((card) => card.textContent.toLowerCase());
     const filter = () => {
@@ -21,9 +22,16 @@
         ? shown + (shown === 1 ? " case" : " cases")
         : shown + " of " + cards.length + " cases";
       empty.hidden = shown !== 0;
+      clear.disabled = !search.value && !engine.value;
     };
     search.addEventListener("input", filter);
     engine.addEventListener("change", filter);
+    clear.addEventListener("click", () => {
+      search.value = "";
+      engine.value = "";
+      search.focus();
+      filter();
+    });
     box.hidden = false;
     filter();
   }

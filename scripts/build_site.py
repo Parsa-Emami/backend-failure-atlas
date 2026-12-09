@@ -16,6 +16,20 @@ REPO = "https://github.com/Parsa-Emami/backend-failure-atlas"
 GITHUB = """<svg viewBox="0 0 24 24" aria-hidden="true" width="18" height="18" fill="currentColor"><path d="M12 2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.86c-2.78.6-3.37-1.18-3.37-1.18-.45-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.61.07-.61 1 .07 1.53 1.03 1.53 1.03.9 1.53 2.34 1.09 2.91.83.09-.65.35-1.09.63-1.34-2.22-.25-4.56-1.11-4.56-4.95 0-1.09.39-1.99 1.03-2.69-.1-.25-.45-1.27.1-2.65 0 0 .84-.27 2.75 1.02a9.59 9.59 0 0 1 5 0c1.91-1.29 2.74-1.02 2.74-1.02.55 1.38.21 2.4.1 2.65.64.7 1.03 1.6 1.03 2.69 0 3.85-2.34 4.7-4.57 4.95.36.31.68.92.68 1.85v2.75c0 .27.18.58.69.48A10 10 0 0 0 12 2Z"/></svg>"""
 ARROW = '<span aria-hidden="true">↗</span>'
 ENGINES = {"sqlite": "SQLite", "postgresql": "PostgreSQL", "simulation": "Simulation"}
+# An editorial label only: values always come from the verified observations.
+KEY_METRICS = {
+    "BFA-001": ("first_scope_effects", "Ledger entries for the same request key", ""),
+    "BFA-002": ("final", "Counter after both increments", ""),
+    "BFA-003": ("reserved", "Reservations for the last unit", ""),
+    "BFA-004": ("retry_attempts", "Retry attempts across the workload", ""),
+    "BFA-005": ("foreground_write_served", "Foreground write", ""),
+    "BFA-006": ("operations_completed", "Operations completed", ""),
+    "BFA-007": ("first_message_effects", "Committed effects for the redelivered message", ""),
+    "BFA-008": ("delivered_events", "Events delivered after restart", ""),
+    "BFA-009": ("max_queue_wait_ms", "Longest wait for admitted work", " ms"),
+    "BFA-010": ("first_read_revision", "Revision served after invalidation", ""),
+}
+
 
 
 def dump(record: dict) -> str:
@@ -61,17 +75,32 @@ def evidence_card(record: dict) -> str:
 <pre tabindex="0" aria-label="{label} run observed values"><code>{escape(dump(record["observed"]))}</code></pre></article>"""
 
 
+def comparison_values(case: dict, records: list[dict]) -> tuple[str, str, str]:
+    observed = [r["observed"] for r in records]
+    selected = KEY_METRICS.get(case["id"])
+    if not selected:
+        return "Invariant result", "Violated", "Holds"
+    key, label, unit = selected
+    values = [entry[key] for entry in observed]
+    if key == "foreground_write_served":
+        return label, *("Served" if v is True else "Blocked" for v in values)
+    return label, *(f"{v}{unit}" for v in values)
+
+
+def comparison_markup(case: dict, records: list[dict], *, compact: bool = False) -> str:
+    label, broken, fixed = map(escape, comparison_values(case, records))
+    return f"""<figure class="comparison{' comparison-compact' if compact else ''}">
+<figcaption class="metric-label">{label}</figcaption>
+<div class="visual-numbers"><div class="broken"><span>Broken</span><strong>{broken}</strong></div>
+<div class="change" aria-hidden="true">→</div><div class="fixed"><span>Fixed</span><strong>{fixed}</strong></div></div>
+</figure>"""
+
+
 def featured_panel(case: dict, records: list[dict]) -> str:
-    left, right = (record["observed"] for record in records)
-    metric = next(iter(k for k in left if k in right and type(left[k]) is int and type(right[k]) is int and left[k] != right[k]), None)
-    comparison = (f"""<div class="visual-numbers"><div class="broken"><span>Broken</span><strong>{left[metric]}</strong></div>
-<div class="change" aria-hidden="true">→</div><div class="fixed"><span>Fixed</span><strong>{right[metric]}</strong></div></div>
-<p class="metric-label">{escape(metric.replace("_", " "))}</p>""" if metric else
-                  '<div class="visual-numbers"><span class="broken state">Violated</span><span class="fixed state">Holds</span></div>')
     return f"""<aside class="feature" aria-label="Featured case proof"><div class="feature-top"><span class="signal"><span aria-hidden="true"></span> PAIRED EVIDENCE</span>
 <span>{escape(case["id"])}</span></div><div class="feature-inner"><p class="overline">Featured experiment</p><h2>{escape(case["title"])}</h2>
-{comparison}<div class="same-line">Same workload <span>·</span> Same invariant</div></div>
-<a class="feature-link" href="{case["route"]}">Inspect the recorded proof <span aria-hidden="true">→</span></a></aside>"""
+{comparison_markup(case, records)}<div class="same-line">Same workload <span>·</span> Same invariant</div></div>
+<div class="feature-note">Recorded fixture <span> · </span> No installation needed to compare</div></aside>"""
 
 
 def case_page(case: dict, records: list[dict], prev: dict | None, following: dict | None) -> str:
@@ -94,7 +123,7 @@ def case_page(case: dict, records: list[dict], prev: dict | None, following: dic
     return page(case["title"], "../../", f"""
 <div class="shell case-shell">
 <ol class="breadcrumb" aria-label="Breadcrumb"><li><a href="../../index.html">Case atlas</a></li><li aria-current="page">{ident}</li></ol>
-<header class="case-hero"><p class="overline">{ident} <span> / </span> {engine}</p><h1>{title}</h1><p class="lede">{summary}</p></header>
+<header class="case-hero"><div class="case-heading"><p class="overline">{ident} <span> / </span> {engine}</p><h1>{title}</h1><p class="lede">{summary}</p></div>{comparison_markup(case, records, compact=True)}</header>
 <nav class="section-nav" aria-label="In this experiment"><a href="#invariant">Invariant</a><a href="#evidence">Evidence</a><a href="#run">Run locally</a><a href="#recipe">Recipe</a></nav>
 <section class="invariant" id="invariant"><p class="overline">01 / The rule</p><h2>What should hold</h2>
 <p>{escape(case["invariant"]["statement"])}</p><p class="metric"><strong>Measure</strong> {escape(case["invariant"]["metric"])}</p></section>
@@ -155,14 +184,14 @@ def build(output: Path) -> None:
 <p class="overline"><span class="live-dot" aria-hidden="true"></span> Open-source field guide <span class="sep">/</span> Reliability engineering</p>
 <h1 id="hero-title">Reproduce the failure.<br><span>Then prove the fix.</span></h1>
 <p class="lede">Run small backend experiments with real, comparable evidence. Bring the same regression check back to your own codebase.</p>
-<div class="hero-actions"><a class="button primary" href="#catalog">Explore the cases <span aria-hidden="true">↓</span></a><a class="button secondary" href="{first["route"]}">Open the first proof <span aria-hidden="true">→</span></a></div>
+<div class="hero-actions"><a class="button primary" href="{first["route"]}">See proof: {escape(first["title"])} <span aria-hidden="true">→</span></a><a class="button secondary" href="#catalog">Browse all {len(index)} cases <span aria-hidden="true">↓</span></a></div>
 <ul class="hero-facts"><li><strong>{len(index):02}</strong> executable labs</li><li><strong>02</strong> runs per case</li><li><strong>JSON</strong> evidence</li></ul></div>
 {featured_panel(first, results[first["id"]])}</section></div>
 <section id="catalog" class="shell catalog-section" aria-labelledby="catalog-title"><div class="section-heading">
 <div><p class="overline">The catalog</p><h2 id="catalog-title">Pick a failure to study.</h2></div>
 <p>Every case includes observed values, a repeatable workload and a fix you can reason about.</p></div>
 <div class="filters" data-filters hidden>
-<label>Find a case<input id="search" type="search" placeholder="Try retry, migration, BFA-001"></label><label>Engine<select id="engine"><option value="">All engines</option>{options}</select></label>
+<label>Find a case<input id="search" type="search" placeholder="Try retry, migration, BFA-001"></label><label>Engine<select id="engine"><option value="">All engines</option>{options}</select></label><button type="button" id="clear-filters" disabled>Clear filters</button>
 </div><p class="result-count" id="result-count" role="status">{len(index)} cases</p>
 <p class="no-results" id="no-results" hidden>No matching case. Try a broader search or another engine.</p>
 <ul class="catalog">{"".join(cards)}</ul>

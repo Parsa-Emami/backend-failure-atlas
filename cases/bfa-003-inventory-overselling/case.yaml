@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "id": "BFA-003",
+  "slug": "inventory-overselling",
+  "title": "Inventory overselling",
+  "summary": "Two checkouts see the last unit and both accept a reservation.",
+  "status": "ready",
+  "engine": "sqlite",
+  "invariant": {
+    "statement": "Exactly one reservation is accepted, stock never goes negative and stock plus reservations is conserved.",
+    "metric": "Remaining and reserved units"
+  },
+  "workload": [
+    "Seed one unit.",
+    "Let two independent intents read availability.",
+    "Run both reservation writes and count persisted rows."
+  ],
+  "recipe": {
+    "fix": "Conditionally decrement availability and insert the reservation in the same transaction.",
+    "regression": "Check conservation, not merely nonnegative displayed stock.",
+    "tradeoff": "A hot inventory row can serialize writers; retry policy and contention need measurement.",
+    "boundary": "Single-item reservation in a local database; no distributed inventory claim."
+  },
+  "references": [
+    {
+      "title": "SQLite transactions",
+      "url": "https://www.sqlite.org/lang_transaction.html"
+    }
+  ]
+}

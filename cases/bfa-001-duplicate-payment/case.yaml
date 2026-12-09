@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "id": "BFA-001",
+  "slug": "duplicate-payment",
+  "title": "Duplicate payment",
+  "summary": "A client retries after a response is lost; the ledger should not record the same payment intent twice.",
+  "status": "ready",
+  "engine": "sqlite",
+  "invariant": {
+    "statement": "One committed effect per tenant and idempotency key; same payload is replayed and changed payload is rejected.",
+    "metric": "Committed ledger effects, replay decision and mismatch decision"
+  },
+  "workload": [
+    "Commit an intent, discard its response, and retry the same payload.",
+    "Retry the same key with a different amount.",
+    "Submit the original key in a second tenant."
+  ],
+  "recipe": {
+    "fix": "Reserve a scoped key and write the ledger in one transaction; compare the stored payload before returning the recorded outcome.",
+    "regression": "Assert both scopes have one effect; replay succeeds and payload mismatch conflicts.",
+    "tradeoff": "The ledger and key store grow; define retention and reuse policy before expiring keys.",
+    "boundary": "Single transactional database, serialized requests and a simulated payment; no claim about external side effects or concurrent failover."
+  },
+  "references": [
+    {
+      "title": "SQLite UPSERT",
+      "url": "https://www.sqlite.org/lang_upsert.html"
+    }
+  ]
+}

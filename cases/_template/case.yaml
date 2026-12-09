@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "id": "BFA-000",
+  "slug": "replace-me",
+  "title": "Replace me",
+  "summary": "Explain an observable failure.",
+  "status": "draft",
+  "engine": "simulation",
+  "invariant": {
+    "statement": "State one measurable guarantee.",
+    "metric": "Name the measured value"
+  },
+  "workload": [
+    "Describe the deterministic schedule."
+  ],
+  "recipe": {
+    "fix": "Describe the smallest fix.",
+    "regression": "Describe the assertion run on both variants.",
+    "tradeoff": "Name a cost or downside.",
+    "boundary": "State where the proof stops."
+  },
+  "references": [
+    {
+      "title": "SQLite transactions",
+      "url": "https://www.sqlite.org/lang_transaction.html"
+    }
+  ]
+}

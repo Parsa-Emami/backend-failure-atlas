@@ -1,0 +1,51 @@
+name: Verify and deploy Atlas
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        python: ['3.11', '3.12']
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@94527f2e458b27549849d47d273a16bec83a01e9 # v7
+        with:
+          enable-cache: false
+          version: "0.13.13"
+      - run: uv sync --locked --python ${{ matrix.python }}
+      - run: uv run --locked pytest -q
+      - run: uv run --locked bfa verify
+      - run: uv run --locked python scripts/build_site.py
+      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
+        if: github.repository == 'Parsa-Emami/backend-failure-atlas' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && matrix.python == '3.12'
+        with:
+          path: dist
+
+  deploy:
+    if: github.repository == 'Parsa-Emami/backend-failure-atlas' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: atlas-pages
+      cancel-in-progress: false
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4

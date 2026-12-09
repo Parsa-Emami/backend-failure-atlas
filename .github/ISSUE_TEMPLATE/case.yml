@@ -1,0 +1,17 @@
+name: Propose a case
+description: Suggest a backend reliability failure with an observable invariant
+title: "[Case] "
+body:
+  - type: textarea
+    id: design
+    attributes:
+      label: Failure, invariant, and schedule
+      description: What should hold? What exact synthetic inputs and ordering distinguish the variants?
+    validations:
+      required: true
+  - type: textarea
+    id: fix
+    attributes:
+      label: Fix, tradeoffs, proof boundary, and primary reference
+    validations:
+      required: true

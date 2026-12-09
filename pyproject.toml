@@ -1,0 +1,24 @@
+[build-system]
+requires = ["hatchling==1.27.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "backend-failure-atlas"
+version = "0.1.0.dev0"
+description = "Deterministic backend failure labs with checked invariants"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "Apache-2.0"
+dependencies = ["jsonschema>=4.23,<5","PyYAML>=6,<7"]
+
+[project.scripts]
+bfa = "backend_failure_atlas.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8,<10"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/backend_failure_atlas"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

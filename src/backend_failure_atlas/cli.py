@@ -1,0 +1,101 @@
+from __future__ import annotations
+
+import argparse
+import json
+import os
+from pathlib import Path
+import sqlite3
+import sys
+from tempfile import NamedTemporaryFile
+
+from jsonschema.exceptions import SchemaError, ValidationError
+from yaml import YAMLError
+
+from .contracts import catalog, validate
+from .labs import LABS
+
+EXIT = {"invariant_holds": 0, "invariant_violation": 10, "infra_failure": 20, "test_failure": 30}
+
+
+def evidence(case_id: str, variant: str) -> dict:
+    workload, invariant = LABS[case_id]
+    observed = {}
+    detail = None
+    try:
+        observed = workload(variant == "fixed")
+    except (sqlite3.Error, OSError) as exc:
+        outcome, detail = "infra_failure", type(exc).__name__
+    except Exception as exc:
+        outcome, detail = "test_failure", type(exc).__name__
+    else:
+        try:
+            result = invariant(observed)
+            if type(result) is not bool:
+                raise TypeError("Invariant must return bool")
+            outcome = "invariant_holds" if result else "invariant_violation"
+        except Exception as exc:
+            outcome, detail = "test_failure", type(exc).__name__
+    return {"schema_version": 1, "case_id": case_id, "variant": variant,
+            "outcome": outcome, "observed": observed, "diagnostic": detail}
+
+
+def write_atomic(path: Path, value: str) -> None:
+    temporary = None
+    try:
+        with NamedTemporaryFile("w", encoding="utf-8", newline="\n", dir=path.parent,
+                                delete=False) as file:
+            temporary = Path(file.name)
+            file.write(value)
+        os.replace(temporary, path)
+    finally:
+        if temporary:
+            temporary.unlink(missing_ok=True)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Check synthetic backend-failure invariants.")
+    parser.add_argument("--root", type=Path, default=Path.cwd(), help="repository checkout")
+    sub = parser.add_subparsers(dest="command", required=True)
+    sub.add_parser("list")
+    run = sub.add_parser("run")
+    run.add_argument("case_id", type=str.upper)
+    run.add_argument("variant", choices=("broken", "fixed"))
+    run.add_argument("--evidence", type=Path)
+    verify = sub.add_parser("verify")
+    verify.add_argument("case_id", nargs="?", type=str.upper)
+    args = parser.parse_args(argv)
+    try:
+        cases = catalog(args.root)
+        if args.command == "list":
+            for ident, case in cases.items():
+                print(f'{ident}  {case["status"]:5}  {case["title"]}')
+            return 0
+        if args.case_id is not None and args.case_id not in LABS:
+            parser.error(f"case {args.case_id} is not executable")
+        if args.command == "run":
+            record = evidence(args.case_id, args.variant)
+            validate(args.root, "evidence", record)
+            output = json.dumps(record, indent=2, sort_keys=True)
+            if args.evidence:
+                write_atomic(args.evidence, output + "\n")
+            print(output)
+            return EXIT[record["outcome"]]
+        success = True
+        for ident in ([args.case_id] if args.case_id else sorted(LABS)):
+            records = [evidence(ident, v) for v in ("broken", "fixed")]
+            for record in records:
+                validate(args.root, "evidence", record)
+            outcomes = [r["outcome"] for r in records]
+            success &= outcomes == ["invariant_violation", "invariant_holds"]
+            print(f"{ident}: {outcomes[0]} → {outcomes[1]}")
+        return 0 if success else 30
+    except (OSError, sqlite3.Error) as exc:
+        print(f"infra_failure: {type(exc).__name__}: {exc}", file=sys.stderr)
+        return 20
+    except (SchemaError, ValidationError, ValueError, YAMLError) as exc:
+        print(f"test_failure: {exc}", file=sys.stderr)
+        return 30
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

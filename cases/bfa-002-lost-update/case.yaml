@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "id": "BFA-002",
+  "slug": "lost-update",
+  "title": "Lost update",
+  "summary": "Two accepted increments replace a common stale snapshot.",
+  "status": "ready",
+  "engine": "sqlite",
+  "invariant": {
+    "statement": "Both accepted increments are reflected in the final value.",
+    "metric": "Final counter equals 118 after +7 and +11"
+  },
+  "workload": [
+    "Start at 100.",
+    "Read both snapshots before either update.",
+    "Apply +7 then +11 using each request intent."
+  ],
+  "recipe": {
+    "fix": "Express the change as an atomic relative update (or compare-and-swap when replacing state).",
+    "regression": "Force read/read/write/write and check that both increments survive.",
+    "tradeoff": "Relative updates only fit operations that can be expressed against current state.",
+    "boundary": "Deterministic operation interleaving, not a database isolation benchmark."
+  },
+  "references": [
+    {
+      "title": "SQLite UPDATE",
+      "url": "https://www.sqlite.org/lang_update.html"
+    }
+  ]
+}

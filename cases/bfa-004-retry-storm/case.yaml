@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "id": "BFA-004",
+  "slug": "retry-storm",
+  "title": "Retry storm",
+  "summary": "Synchronized retries amplify load after a synthetic dependency failure.",
+  "status": "ready",
+  "engine": "simulation",
+  "invariant": {
+    "statement": "At most six retries globally, at most three per virtual tick, no retries of permanent failures and no retry at or after 40 ms.",
+    "metric": "Retry count, peak per tick, last attempt and permanent retries"
+  },
+  "workload": [
+    "Start 13 virtual clients together.",
+    "Return retryable failures to 12 and a permanent error to one.",
+    "Drain a deterministic priority queue with virtual time."
+  ],
+  "recipe": {
+    "fix": "Propagate the deadline, classify failure, rate-limit retries and use exponential backoff plus injected seeded jitter.",
+    "regression": "Assert both total and burst budgets while preserving all initial attempts.",
+    "tradeoff": "Conservative budgets sacrifice retries; production jitter must not share the example's fixed seed.",
+    "boundary": "Offline queue model; peak threshold is for this fixture and is not a universal bound from jitter alone."
+  },
+  "references": [
+    {
+      "title": "AWS Builders\u2019 Library: Timeouts, retries and backoff with jitter",
+      "url": "https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/"
+    }
+  ]
+}

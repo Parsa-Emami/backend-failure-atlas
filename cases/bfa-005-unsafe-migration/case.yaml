@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "id": "BFA-005",
+  "slug": "unsafe-migration",
+  "title": "Unsafe database migration",
+  "summary": "A backfill holds a real writer lock across a foreground write.",
+  "status": "ready",
+  "engine": "sqlite",
+  "invariant": {
+    "statement": "The scheduled foreground write succeeds under the zero-wait lock budget and the backfill leaves no missing values.",
+    "metric": "Foreground write outcome and missing migrated values"
+  },
+  "workload": [
+    "Expand the schema, then schedule a foreground insert between two backfill boundaries.",
+    "In the broken path, request the foreground insert while the migration still owns the write lock.",
+    "In the fixed path, commit a bounded batch before the foreground insert and then finish the remaining batches."
+  ],
+  "recipe": {
+    "fix": "Use expand/backfill/contract with compatible writers and small committed batches; validate before enforcing constraints.",
+    "regression": "Hold a real lock and assert foreground behavior plus eventual backfill completeness.",
+    "tradeoff": "Batching reduces lock-hold duration but does not guarantee zero contention for arbitrary arrival times.",
+    "boundary": "SQLite fixture and explicit schedule; not PostgreSQL lock-mode or production SLO evidence."
+  },
+  "references": [
+    {
+      "title": "SQLite isolation",
+      "url": "https://www.sqlite.org/isolation.html"
+    }
+  ]
+}

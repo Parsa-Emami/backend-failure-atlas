@@ -1,0 +1,89 @@
+from html.parser import HTMLParser
+import json
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+from urllib.parse import urlsplit
+
+import pytest
+import yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+class Links(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.links = []
+        self.ids = set()
+    def handle_starttag(self, tag, attrs):
+        for name, value in attrs:
+            if name in {"href", "src"}:
+                self.links.append(value)
+            if name == "id":
+                self.ids.add(value)
+
+
+def test_site_subpath_and_evidence(tmp_path):
+    out = tmp_path / "hosting-root" / "repo-fork"
+    proc = subprocess.run([sys.executable, str(ROOT/"scripts/build_site.py"),
+                           "--output", str(out)], capture_output=True, text=True)
+    assert proc.returncode == 0, proc.stderr
+    index = json.loads((out/"case-index.json").read_text())
+    assert len(index["cases"]) == 5
+    for case in index["cases"]:
+        parent = (out / case["route"]).parent
+        for name, outcome in (("broken", "invariant_violation"),("fixed","invariant_holds")):
+            ev = json.loads((parent / f"{name}.json").read_text())
+            assert ev["outcome"] == outcome and ev["case_id"] == case["id"]
+
+    for path in out.rglob("*.html"):
+        html = Links()
+        html.feed(path.read_text())
+        for link in html.links:
+            url = urlsplit(link)
+            if url.scheme:
+                assert url.scheme == "https"
+                continue
+            assert not url.path.startswith("/")
+            target = (path.parent / url.path).resolve() if url.path else path
+            assert target.is_relative_to(out) and target.is_file(), link
+            if url.fragment:
+                assert not url.path and url.fragment in html.ids
+    assert subprocess.run([sys.executable, str(ROOT/"scripts/build_site.py"), "--output", str(out)],
+                          capture_output=True).returncode == 2
+
+
+def test_scaffold_draft_and_duplicate(tmp_path):
+    script = tmp_path / "scripts/new_case.py"
+    script.parent.mkdir()
+    shutil.copy(ROOT/"scripts/new_case.py", script)
+    (tmp_path/"cases").mkdir()
+    shutil.copytree(ROOT/"cases/_template", tmp_path/"cases/_template")
+    command = [sys.executable, str(script), "BFA-006", "deadlock", "Deadlock"]
+    assert subprocess.run(command, capture_output=True).returncode == 0
+    data = json.loads((tmp_path/"cases/bfa-006-deadlock/case.yaml").read_text())
+    assert (data["id"], data["status"]) == ("BFA-006", "draft")
+    assert subprocess.run(command, capture_output=True).returncode == 2
+
+
+@pytest.mark.parametrize("slug", ["../escape", "a/b", "UpperCase", ""])
+def test_scaffold_rejects_invalid_slugs(slug):
+    assert subprocess.run([sys.executable, str(ROOT/"scripts/new_case.py"), "BFA-998", slug, "Bad"],
+                          capture_output=True).returncode == 2
+
+
+def test_workflow_pins_and_privilege_boundaries():
+    data = yaml.load((ROOT/".github/workflows/verify.yml").read_text(), Loader=yaml.BaseLoader)
+    assert "pull_request_target" not in data["on"]
+    assert data["permissions"] == {"contents":"read"}
+    deploy = data["jobs"]["deploy"]
+    assert deploy["needs"] == "verify" and "refs/heads/main" in deploy["if"]
+    assert "github.event_name != 'pull_request'" in deploy["if"]
+    assert deploy["permissions"] == {"pages":"write","id-token":"write"}
+    for job in data["jobs"].values():
+        for step in job["steps"]:
+            if "uses" in step:
+                assert re.search(r"@[0-9a-f]{40}$",step["uses"])

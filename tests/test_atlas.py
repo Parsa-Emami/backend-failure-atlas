@@ -62,14 +62,22 @@ def test_predicate_error_is_distinct(monkeypatch):
     assert evidence("BFA-001", "broken")["outcome"] == "test_failure"
 
 
-@pytest.mark.parametrize(("variant", "code"), [("broken", 10), ("fixed", 0)])
-def test_installed_cli_evidence(tmp_path, variant, code):
+@pytest.mark.parametrize(("variant", "code", "outcome", "effects"), [
+    ("broken", 10, "invariant_violation", 3),
+    ("fixed", 0, "invariant_holds", 1),
+])
+def test_installed_cli_evidence(tmp_path, variant, code, outcome, effects):
     path = tmp_path / "case.json"
-    run = subprocess.run([sys.executable, "-m", "backend_failure_atlas.cli", "run",
-                          "bfa-001", variant, "--evidence", str(path)],
-                         cwd=ROOT, text=True, capture_output=True)
+    executable = Path(sys.executable).with_name("bfa.exe" if sys.platform == "win32" else "bfa")
+    run = subprocess.run([str(executable), "run", "BFA-001", variant, "--evidence", str(path)],
+                         cwd=ROOT, text=True, encoding="utf-8", capture_output=True)
     assert run.returncode == code, run.stderr
-    assert json.loads(run.stdout) == json.loads(path.read_text())
+    record = json.loads(run.stdout)
+    assert record == json.loads(path.read_text(encoding="utf-8"))
+    assert record["case_id"] == "BFA-001"
+    assert record["variant"] == variant
+    assert record["outcome"] == outcome
+    assert record["observed"]["first_scope_effects"] == effects
 
 
 @pytest.mark.parametrize("field", ["summary", "references", "invariant", "workload", "recipe"])

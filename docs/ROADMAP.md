@@ -12,7 +12,7 @@ A date is a checkpoint, not permission to publish. “Built” means implemented
 | BFA-05 | Fork-safe CI and gated Pages workflow | Built; deployment evidence belongs to GitHub |
 | BFA-06 | Governance, issue templates and first-fork instructions | Built |
 | BFA-07 | Clean-machine trial and independent review | External acceptance pending |
-| BFA-08 | Retry storm and migration cases; MVP acceptance | Both cases built; PostgreSQL parity and preview acceptance pending |
+| BFA-08 | Retry storm and migration cases; MVP acceptance | Both cases built; BFA-005 PostgreSQL proof automated; other engine parity and preview acceptance pending |
 | BFA-09 | PostgreSQL deadlock (006), duplicate delivery (007) | Planned |
 | BFA-10 | Transactional outbox (008), pool exhaustion (009) | Planned |
 | BFA-11 | Tenant cache regression (010), release candidate checks | Planned |
@@ -27,7 +27,7 @@ A date is a checkpoint, not permission to publish. “Built” means implemented
 ## Backlog beyond the preview
 
 1. **P0:** Collect clean Windows/macOS/Linux reports; store sanitized evidence in issues with permission.
-2. **P0:** Add PostgreSQL parity with local roles/schemas and deterministic concurrent lock schedules. For migration include lock wait and availability checks, plus rollback and cleanup. Label engine semantics separately.
+2. **P0:** Add PostgreSQL parity with local roles/schemas and deterministic concurrent lock schedules. Extend the existing PostgreSQL migration fixture with additional arrival schedules, a longer backfill and version coverage. Label engine semantics separately.
 3. **P1:** For deadlock use the same business intents without requiring the fixed path to repeat the deadlocking lock order. Treat SQLSTATE 40P01 distinctly; a connection error cannot establish a deadlock.
 4. **P1:** Duplicate delivery/outbox fixtures should separate deduplication of committed effects from downstream delivery. Pool lab should measure queue wait and bounded acquisition; no load generation against endpoints.
 5. **P1:** Cache case should use fake data, a scoped-key regression and documented cache semantics. Add Redis only if a distributed behavior cannot be modeled adequately or multiple accepted cases need it.

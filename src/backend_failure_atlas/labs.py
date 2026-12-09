@@ -154,6 +154,9 @@ def migration(fixed: bool) -> dict:
     return {"foreground_write_served": served, "unbackfilled_rows": missing, "lock_budget_ms": 0}
 
 
+ENGINE = {"BFA-001": "sqlite", "BFA-002": "sqlite", "BFA-003": "sqlite",
+          "BFA-004": "simulation", "BFA-005": "sqlite"}
+
 # The same invariant predicates run against both variants.
 LABS = {
     "BFA-001": (payment, lambda o: o["first_scope_effects"] == o["other_scope_effects"] == 1

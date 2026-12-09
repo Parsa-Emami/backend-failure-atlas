@@ -80,7 +80,7 @@ def test_workflow_pins_and_privilege_boundaries():
     assert "pull_request_target" not in data["on"]
     assert data["permissions"] == {"contents":"read"}
     deploy = data["jobs"]["deploy"]
-    assert deploy["needs"] == "verify" and "refs/heads/main" in deploy["if"]
+    assert set(deploy["needs"]) == {"verify", "postgres"} and "refs/heads/main" in deploy["if"]
     assert "github.event_name != 'pull_request'" in deploy["if"]
     assert deploy["permissions"] == {"pages":"write","id-token":"write"}
     for job in data["jobs"].values():

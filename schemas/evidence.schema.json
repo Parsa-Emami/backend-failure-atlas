@@ -39,6 +39,13 @@
         "string",
         "null"
       ]
+    },
+    "engine": {
+      "enum": [
+        "sqlite",
+        "simulation",
+        "postgresql"
+      ]
     }
   },
   "required": [
@@ -47,7 +54,8 @@
     "variant",
     "outcome",
     "observed",
-    "diagnostic"
+    "diagnostic",
+    "engine"
   ],
   "additionalProperties": false,
   "allOf": [

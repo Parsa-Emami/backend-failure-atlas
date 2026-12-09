@@ -11,6 +11,7 @@
 - Give the example one primary CTA and make catalog browsing secondary. Name the measured quantity in normal English. Keep the existing palette and restrained motion.
 - Put a comparable, clearly labeled broken/fixed result in the header on all ten cases. The values come from the same generated observations as the JSON evidence, not a hard-coded demo. Keep the invariant, repeatable steps and full evidence available below it.
 - Reset both catalog filters using one keyboard-accessible action and return focus to search. The full static catalog works without JavaScript.
+- Name CSS and JavaScript by their content fingerprint to prevent cached scripts from mismatching new HTML. Keep old asset aliases for previously cached pages.
 - Preserve direct case routes, local-only scripts/assets, evidence downloads and the contribution paths.
 
 ## Next phase: independent first-use validation

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+from hashlib import sha256
 from html import escape
 import json
 from pathlib import Path
@@ -32,6 +33,12 @@ KEY_METRICS = {
 
 
 
+def versioned_asset(name: str) -> str:
+    path = ROOT / "site" / name
+    fingerprint = sha256(path.read_bytes()).hexdigest()[:12]
+    return f"{path.stem}.{fingerprint}{path.suffix}"
+
+
 def dump(record: dict) -> str:
     return json.dumps(record, indent=2, ensure_ascii=False, sort_keys=True) + "\n"
 
@@ -48,8 +55,8 @@ def page(title: str, prefix: str, body: str, *, home: bool = False, description:
 <meta name="theme-color" content="#11121a">
 <title>{escape(title)} · Backend Failure Atlas</title>
 <link rel="icon" href="{prefix}assets/atlas.svg" type="image/svg+xml">
-<link rel="stylesheet" href="{prefix}assets/atlas.css">
-<script src="{prefix}assets/atlas.js" defer></script></head>
+<link rel="stylesheet" href="{prefix}assets/{versioned_asset("atlas.css")}">
+<script src="{prefix}assets/{versioned_asset("atlas.js")}" defer></script></head>
 <body><a class="skip" href="#main">Skip to content</a>
 <header class="top"><nav class="shell top-inner" aria-label="Primary">
 <a class="brand" href="{prefix}index.html"><img src="{prefix}assets/atlas.svg" width="30" height="30" alt=""><span>Backend Failure <b>Atlas</b></span></a>
@@ -203,7 +210,10 @@ def build(output: Path) -> None:
     write(output / "case-index.json", dump({"schema_version": 1, "cases": index}))
     (output / "assets").mkdir(parents=True, exist_ok=True)
     for name in ("atlas.css", "atlas.js", "atlas.svg"):
+        # Retain stable aliases for cached pages from pre-fingerprint releases.
         shutil.copyfile(ROOT / "site" / name, output / "assets" / name)
+        if name in {"atlas.css", "atlas.js"}:
+            shutil.copyfile(ROOT / "site" / name, output / "assets" / versioned_asset(name))
     write(output / ".nojekyll", "")
 
 

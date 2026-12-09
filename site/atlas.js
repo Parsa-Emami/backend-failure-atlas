@@ -22,11 +22,11 @@
         ? shown + (shown === 1 ? " case" : " cases")
         : shown + " of " + cards.length + " cases";
       empty.hidden = shown !== 0;
-      clear.disabled = !search.value && !engine.value;
+      if (clear) clear.disabled = !search.value && !engine.value;
     };
     search.addEventListener("input", filter);
     engine.addEventListener("change", filter);
-    clear.addEventListener("click", () => {
+    clear?.addEventListener("click", () => {
       search.value = "";
       engine.value = "";
       search.focus();

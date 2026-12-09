@@ -1,3 +1,4 @@
+from hashlib import sha256
 from html.parser import HTMLParser
 import json
 from pathlib import Path
@@ -40,7 +41,11 @@ def test_site_subpath_and_evidence(tmp_path):
     home = (out / "index.html").read_text()
     assert home.count('class="case-card"') == len(expected)
     assert 'data-filters hidden' in home  # The whole catalog remains available without JS.
-    assert 'assets/atlas.css' in home and 'assets/atlas.js' in home
+    for suffix in ("css", "js"):
+        asset = out / "assets" / f"atlas.{suffix}"
+        expected_name = f"atlas.{sha256(asset.read_bytes()).hexdigest()[:12]}.{suffix}"
+        assert f"assets/{expected_name}" in home
+        assert (asset.parent / expected_name).read_bytes() == asset.read_bytes()
     assert 'id="catalog"' in home
     assert home.count('class="button primary" href="cases/') == 1
     assert "Ledger entries for the same request key" in home

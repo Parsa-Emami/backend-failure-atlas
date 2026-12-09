@@ -42,10 +42,21 @@ def test_site_subpath_and_evidence(tmp_path):
     assert 'data-filters hidden' in home  # The whole catalog remains available without JS.
     assert 'assets/atlas.css' in home and 'assets/atlas.js' in home
     assert 'id="catalog"' in home
+    assert home.count('class="button primary" href="cases/') == 1
+    assert "Ledger entries for the same request key" in home
+    assert "first scope effects" not in home
+    assert 'id="clear-filters" disabled' in home
     for case in index["cases"]:
         page = (out / case["route"]).read_text()
         assert all(f'id="{anchor}"' in page for anchor in ("invariant", "evidence", "run", "recipe"))
         assert 'Download Broken JSON' in page and 'Download Fixed JSON' in page
+        assert page.index('comparison-compact') < page.index('id="evidence"')
+        assert page.count('class="comparison comparison-compact"') == 1
+        if case["id"] == "BFA-001":
+            assert "Ledger entries for the same request key" in page
+            assert re.search(r"<span>Broken</span><strong>3</strong>.*?<span>Fixed</span><strong>1</strong>", page, re.S)
+        if case["id"] == "BFA-005":
+            assert re.search(r"<span>Broken</span><strong>Blocked</strong>.*?<span>Fixed</span><strong>Served</strong>", page, re.S)
         parent = (out / case["route"]).parent
         for name, outcome in (("broken", "invariant_violation"),("fixed","invariant_holds")):
             ev = json.loads((parent / f"{name}.json").read_text())

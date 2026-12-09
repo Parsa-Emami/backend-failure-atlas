@@ -1,4 +1,4 @@
-"""Build a no-JavaScript, relocatable case catalog from contracts and evidence."""
+"""Build the Atlas catalog, case pages and reviewed JSON at any static base path."""
 from __future__ import annotations
 
 import argparse
@@ -9,26 +9,40 @@ import shutil
 
 from backend_failure_atlas.cli import evidence
 from backend_failure_atlas.contracts import catalog, validate
+from backend_failure_atlas.labs import POSTGRES_COMPANIONS
 
 ROOT = Path(__file__).resolve().parents[1]
 REPO = "https://github.com/Parsa-Emami/backend-failure-atlas"
+GITHUB = """<svg viewBox="0 0 24 24" aria-hidden="true" width="18" height="18" fill="currentColor"><path d="M12 2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48v-1.86c-2.78.6-3.37-1.18-3.37-1.18-.45-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.61.07-.61 1 .07 1.53 1.03 1.53 1.03.9 1.53 2.34 1.09 2.91.83.09-.65.35-1.09.63-1.34-2.22-.25-4.56-1.11-4.56-4.95 0-1.09.39-1.99 1.03-2.69-.1-.25-.45-1.27.1-2.65 0 0 .84-.27 2.75 1.02a9.59 9.59 0 0 1 5 0c1.91-1.29 2.74-1.02 2.74-1.02.55 1.38.21 2.4.1 2.65.64.7 1.03 1.6 1.03 2.69 0 3.85-2.34 4.7-4.57 4.95.36.31.68.92.68 1.85v2.75c0 .27.18.58.69.48A10 10 0 0 0 12 2Z"/></svg>"""
+ARROW = '<span aria-hidden="true">↗</span>'
+ENGINES = {"sqlite": "SQLite", "postgresql": "PostgreSQL", "simulation": "Simulation"}
 
 
 def dump(record: dict) -> str:
     return json.dumps(record, indent=2, ensure_ascii=False, sort_keys=True) + "\n"
 
 
-def page(title: str, prefix: str, body: str) -> str:
+def page(title: str, prefix: str, body: str, *, home: bool = False, description: str = "") -> str:
+    desc = escape(description or "Executable backend failure labs with checked invariants and reusable regression recipes.", quote=True)
+    catalog_href = "#catalog" if home else f"{prefix}index.html"
     return f"""<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="Deterministic backend failures, tested invariants, and reusable regression recipes.">
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="{desc}">
+<meta property="og:title" content="{escape(title, quote=True)} · Backend Failure Atlas">
+<meta property="og:description" content="{desc}">
+<meta name="theme-color" content="#11121a">
 <title>{escape(title)} · Backend Failure Atlas</title>
-<link rel="stylesheet" href="{prefix}assets/atlas.css"></head>
+<link rel="icon" href="{prefix}assets/atlas.svg" type="image/svg+xml">
+<link rel="stylesheet" href="{prefix}assets/atlas.css">
+<script src="{prefix}assets/atlas.js" defer></script></head>
 <body><a class="skip" href="#main">Skip to content</a>
-<header><nav aria-label="Primary"><a href="{prefix}index.html">BFA / Atlas</a>
-<a href="{REPO}">Source on GitHub</a></nav></header>
+<header class="top"><nav class="shell top-inner" aria-label="Primary">
+<a class="brand" href="{prefix}index.html"><img src="{prefix}assets/atlas.svg" width="30" height="30" alt=""><span>Backend Failure <b>Atlas</b></span></a>
+<div class="top-links"><a href="{catalog_href}">Cases</a><a class="repo" href="{REPO}">{GITHUB}<span>GitHub</span></a></div></nav></header>
 <main id="main">{body}</main>
-<footer>Backend Failure Atlas · Local fixtures, no production traffic · <a href="{REPO}/blob/main/LICENSE">Apache-2.0</a></footer>
+<footer class="footer"><div class="shell footer-inner"><div><a class="brand" href="{prefix}index.html"><img src="{prefix}assets/atlas.svg" width="26" height="26" alt=""><span>Backend Failure <b>Atlas</b></span></a><p>Experiments run on synthetic data. No production traffic.</p></div>
+<div class="footer-links"><a href="{REPO}/blob/main/LICENSE">Apache-2.0</a><a href="{REPO}/discussions/9">Discussions</a><a href="{REPO}/blob/main/docs/ROADMAP.md">Roadmap</a></div></div></footer>
 </body></html>
 """
 
@@ -38,11 +52,73 @@ def write(path: Path, content: str) -> None:
     path.write_text(content, encoding="utf-8")
 
 
+def evidence_card(record: dict) -> str:
+    variant = record["variant"]
+    label, detail = ("Broken", "Invariant violated") if variant == "broken" else ("Fixed", "Invariant holds")
+    return f"""<article class="proof {variant}">
+<div class="proof-head"><div><span class="state">{detail}</span><h3>{label} run</h3></div>
+<a class="text-link" href="{variant}.json" download>Download {label} JSON <span aria-hidden="true">↓</span></a></div>
+<pre tabindex="0" aria-label="{label} run observed values"><code>{escape(dump(record["observed"]))}</code></pre></article>"""
+
+
+def featured_panel(case: dict, records: list[dict]) -> str:
+    left, right = (record["observed"] for record in records)
+    metric = next(iter(k for k in left if k in right and type(left[k]) is int and type(right[k]) is int and left[k] != right[k]), None)
+    comparison = (f"""<div class="visual-numbers"><div class="broken"><span>Broken</span><strong>{left[metric]}</strong></div>
+<div class="change" aria-hidden="true">→</div><div class="fixed"><span>Fixed</span><strong>{right[metric]}</strong></div></div>
+<p class="metric-label">{escape(metric.replace("_", " "))}</p>""" if metric else
+                  '<div class="visual-numbers"><span class="broken state">Violated</span><span class="fixed state">Holds</span></div>')
+    return f"""<aside class="feature" aria-label="Featured case proof"><div class="feature-top"><span class="signal"><span aria-hidden="true"></span> PAIRED EVIDENCE</span>
+<span>{escape(case["id"])}</span></div><div class="feature-inner"><p class="overline">Featured experiment</p><h2>{escape(case["title"])}</h2>
+{comparison}<div class="same-line">Same workload <span>·</span> Same invariant</div></div>
+<a class="feature-link" href="{case["route"]}">Inspect the recorded proof <span aria-hidden="true">→</span></a></aside>"""
+
+
+def case_page(case: dict, records: list[dict], prev: dict | None, following: dict | None) -> str:
+    ident, title = escape(case["id"]), escape(case["title"])
+    summary = escape(case["summary"])
+    anchor = case["route"].split("/")[1]
+    engine = escape(ENGINES.get(case["engine"], case["engine"]))
+    workload = "".join(f"<li>{escape(step)}</li>" for step in case["workload"])
+    refs = "".join(f'<li><a href="{escape(r["url"], quote=True)}">{escape(r["title"])} {ARROW}</a></li>'
+                   for r in case["references"])
+    recipe = "".join(f"<div><dt>{escape(key.title())}</dt><dd>{escape(value)}</dd></div>"
+                      for key, value in case["recipe"].items())
+    companion = (f'<a class="button secondary" href="{REPO}/blob/main/docs/POSTGRESQL.md">Optional PostgreSQL labs {ARROW}</a>'
+                 if case["id"] in POSTGRES_COMPANIONS else "")
+    neighbors = []
+    for label, neighbor in (("Previous case", prev), ("Next case", following)):
+        if neighbor:
+            neighbors.append(f'<a href="../../{neighbor["route"]}"><span>{label}</span><strong>{escape(neighbor["title"])}</strong></a>')
+    pager = f'<nav class="pager" aria-label="Adjacent cases">{"".join(neighbors)}</nav>' if neighbors else ""
+    return page(case["title"], "../../", f"""
+<div class="shell case-shell">
+<ol class="breadcrumb" aria-label="Breadcrumb"><li><a href="../../index.html">Case atlas</a></li><li aria-current="page">{ident}</li></ol>
+<header class="case-hero"><p class="overline">{ident} <span> / </span> {engine}</p><h1>{title}</h1><p class="lede">{summary}</p></header>
+<nav class="section-nav" aria-label="In this experiment"><a href="#invariant">Invariant</a><a href="#evidence">Evidence</a><a href="#run">Run locally</a><a href="#recipe">Recipe</a></nav>
+<section class="invariant" id="invariant"><p class="overline">01 / The rule</p><h2>What should hold</h2>
+<p>{escape(case["invariant"]["statement"])}</p><p class="metric"><strong>Measure</strong> {escape(case["invariant"]["metric"])}</p></section>
+<section class="case-section" id="evidence"><p class="overline">02 / The result</p><h2>Compare the evidence</h2>
+<p class="section-intro">Both variants run against the same invariant. The values below come from the reproducible fixtures.</p>
+<div class="proof-grid">{"".join(evidence_card(record) for record in records)}</div></section>
+<section class="case-section run-grid" id="run"><div><p class="overline">03 / The workflow</p><h2>Run it locally</h2>
+<p class="section-intro">Install Python 3.11+ and uv, then open a terminal in the project checkout.</p><ol class="steps">{workload}</ol></div>
+<div class="terminal"><div class="terminal-head"><span>Shell · project root</span><button type="button" data-copy="commands" hidden>Copy commands</button></div>
+<pre tabindex="0" aria-label="Commands"><code id="commands">uv sync --locked
+uv run --locked bfa run {ident} broken
+uv run --locked bfa run {ident} fixed
+uv run --locked bfa verify {ident}</code></pre>
+<p>Run separately: broken exits <code>10</code>; fixed exits <code>0</code>.</p><span class="sr-only" data-copy-status role="status"></span></div></section>
+<section class="case-section" id="recipe"><p class="overline">04 / The takeaway</p><h2>Regression recipe</h2><dl class="recipe">{recipe}</dl>
+<div class="case-actions"><a class="button secondary" href="{REPO}/tree/main/cases/{anchor}">Case source {ARROW}</a>{companion}</div>
+<h3>References</h3><ul class="references">{refs}</ul></section>{pager}</div>
+""", description=case["summary"])
+
+
 def build(output: Path) -> None:
-    all_cases = catalog(ROOT)
-    cards = []
     index = []
-    for ident, case in all_cases.items():
+    results = {}
+    for ident, case in catalog(ROOT).items():
         if case["status"] != "ready":
             continue
         directory = f'{ident.lower()}-{case["slug"]}'
@@ -54,50 +130,51 @@ def build(output: Path) -> None:
             validate(ROOT, "evidence", record)
             write(output / "cases" / directory / f'{record["variant"]}.json', dump(record))
         index.append({**case, "route": route})
-        name, summary = escape(case["title"]), escape(case["summary"])
-        cards.append(f'<li><span class="eyebrow">{ident} / {escape(case["engine"])}</span>'
-                     f'<h2><a href="{route}">{name}</a></h2><p>{summary}</p></li>')
-        cards_html = "".join(
-            f'<section class="proof"><h2>{label} · {escape(record["outcome"].replace("_"," "))}</h2>'
-            f'<p><a href="{record["variant"]}.json">Download {record["variant"]} JSON</a></p>'
-            f'<pre tabindex="0"><code>{escape(dump(record["observed"]))}</code></pre></section>'
-            for label, record in zip(("Broken", "Fixed"), records, strict=True)
-        )
-        workload = "".join(f"<li>{escape(step)}</li>" for step in case["workload"])
-        refs = "".join(f'<li><a href="{escape(r["url"], quote=True)}">{escape(r["title"])}</a></li>'
-                       for r in case["references"])
-        recipe = "".join(f"<dt>{key.title()}</dt><dd>{escape(value)}</dd>"
-                         for key, value in case["recipe"].items())
-        companion = (f'<p><a href="{REPO}/blob/main/docs/POSTGRESQL.md">Run the optional real PostgreSQL companion</a></p>'
-                     if ident == "BFA-005" else "")
-        write(output / route, page(case["title"], "../../", f"""
-<p class="eyebrow">{ident} / {escape(case["engine"])}</p><h1>{name}</h1><p class="lede">{summary}</p>
-<section class="invariant"><h2>Invariant</h2><p>{escape(case["invariant"]["statement"])}</p>
-<p><b>Measure:</b> {escape(case["invariant"]["metric"])}</p></section>
-<div class="grid">{cards_html}</div>
-<h2>Reproduce locally</h2><ol>{workload}</ol>
-<pre tabindex="0"><code>uv sync --locked
-uv run --locked bfa run {ident} broken
-uv run --locked bfa run {ident} fixed
-uv run --locked bfa verify {ident}</code></pre>
-<p>The broken command deliberately exits 10; the fixed command must exit 0.</p>{companion}
-<h2>Regression recipe</h2><dl>{recipe}</dl><h2>References</h2><ul>{refs}</ul>
-<p><a href="{REPO}/tree/main/cases/{directory}">Read the case contract on GitHub</a></p>
-"""))
-    first = index[0]["route"]
+        results[ident] = records
+    if not index:
+        raise ValueError("The atlas needs at least one ready case.")
+
+    cards = []
+    for offset, case in enumerate(index):
+        ident, engine = escape(case["id"]), escape(case["engine"])
+        route, title, summary = case["route"], escape(case["title"]), escape(case["summary"])
+        engine_label = escape(ENGINES.get(case["engine"], case["engine"]))
+        cards.append(f"""<li class="case-card" data-engine="{engine}">
+<a class="case-card-inner" href="{route}">
+<div class="card-meta"><span>{ident}</span><span class="engine">{engine_label}</span></div>
+<h3>{title}</h3><p>{summary}</p>
+<div class="card-link">View experiment <span aria-hidden="true">↗</span></div></a></li>""")
+        write(output / route, case_page(case, results[case["id"]], index[offset - 1] if offset else None,
+                                        index[offset + 1] if offset + 1 < len(index) else None))
+
+    first = index[0]
+    options = "".join(f'<option value="{escape(k, quote=True)}">{escape(ENGINES.get(k, k))}</option>'
+                      for k in sorted({c["engine"] for c in index}))
     write(output / "index.html", page("Reproduce the failure", "./", f"""
-<p class="eyebrow">Field guide / reproducible reliability labs</p>
-<h1>Reproduce the failure.<br>Then prove the fix.</h1>
-<p class="lede">Same workload. Same invariant. Two measured outcomes, with a regression recipe you can adapt.</p>
-<p><a class="cta" href="{first}">Start with a duplicate payment →</a></p>
-<p class="muted">{len(index)} executable cases · Python 3.11+ · Synthetic data only</p>
-<h2>Case catalog</h2><ol class="catalog">{''.join(cards)}</ol>
-<p><a href="case-index.json">Read the machine-readable catalog</a> ·
-<a href="{REPO}/blob/main/CONTRIBUTING.md">Contribute a test or case</a></p>
-"""))
+<div class="hero-wrap"><section class="hero shell" aria-labelledby="hero-title"><div class="hero-copy">
+<p class="overline"><span class="live-dot" aria-hidden="true"></span> Open-source field guide <span class="sep">/</span> Reliability engineering</p>
+<h1 id="hero-title">Reproduce the failure.<br><span>Then prove the fix.</span></h1>
+<p class="lede">Run small backend experiments with real, comparable evidence. Bring the same regression check back to your own codebase.</p>
+<div class="hero-actions"><a class="button primary" href="#catalog">Explore the cases <span aria-hidden="true">↓</span></a><a class="button secondary" href="{first["route"]}">Open the first proof <span aria-hidden="true">→</span></a></div>
+<ul class="hero-facts"><li><strong>{len(index):02}</strong> executable labs</li><li><strong>02</strong> runs per case</li><li><strong>JSON</strong> evidence</li></ul></div>
+{featured_panel(first, results[first["id"]])}</section></div>
+<section id="catalog" class="shell catalog-section" aria-labelledby="catalog-title"><div class="section-heading">
+<div><p class="overline">The catalog</p><h2 id="catalog-title">Pick a failure to study.</h2></div>
+<p>Every case includes observed values, a repeatable workload and a fix you can reason about.</p></div>
+<div class="filters" data-filters hidden>
+<label>Find a case<input id="search" type="search" placeholder="Try retry, migration, BFA-001"></label><label>Engine<select id="engine"><option value="">All engines</option>{options}</select></label>
+</div><p class="result-count" id="result-count" role="status">{len(index)} cases</p>
+<p class="no-results" id="no-results" hidden>No matching case. Try a broader search or another engine.</p>
+<ul class="catalog">{"".join(cards)}</ul>
+<a class="text-link index-link" href="case-index.json">Machine-readable catalog <span aria-hidden="true">↓</span></a></section>
+<section class="shell"><div class="community"><div><p class="overline">Built in the open</p><h2>Help make the failures useful.</h2>
+<p>Run a lab, improve an explanation, or contribute a reproducible case. Start with a small change.</p></div>
+<div class="community-actions"><a class="button primary" href="{REPO}/blob/main/CONTRIBUTING.md">Contributing guide {ARROW}</a><a class="text-link" href="{REPO}/issues/7">Try the first contributor task {ARROW}</a><a class="text-link" href="{REPO}/blob/main/docs/SUPPORT.md">Support the project {ARROW}</a></div></div></section>
+""", home=True))
     write(output / "case-index.json", dump({"schema_version": 1, "cases": index}))
     (output / "assets").mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(ROOT / "site" / "atlas.css", output / "assets" / "atlas.css")
+    for name in ("atlas.css", "atlas.js", "atlas.svg"):
+        shutil.copyfile(ROOT / "site" / name, output / "assets" / name)
     write(output / ".nojekyll", "")
 
 

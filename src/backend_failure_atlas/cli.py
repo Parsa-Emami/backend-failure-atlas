@@ -66,6 +66,9 @@ def main(argv: list[str] | None = None) -> int:
     verify.add_argument("case_id", nargs="?", type=str.upper)
     pg = sub.add_parser("postgres-migration", help="opt-in BFA-005 proof on a disposable PostgreSQL cluster")
     pg.add_argument("--pg-bin", type=Path, required=True)
+    pg_verify = sub.add_parser("postgres-verify", help="verify database companions in a disposable PostgreSQL cluster")
+    pg_verify.add_argument("case_id", type=str.upper, nargs="?")
+    pg_verify.add_argument("--pg-bin", type=Path, required=True)
     args = parser.parse_args(argv)
     try:
         cases = catalog(args.root)
@@ -73,23 +76,30 @@ def main(argv: list[str] | None = None) -> int:
             for ident, case in cases.items():
                 print(f'{ident}  {case["status"]:5}  {case["title"]}')
             return 0
-        if args.command == "postgres-migration":
+        if args.command in ("postgres-migration", "postgres-verify"):
             try:
                 from . import postgres
             except ModuleNotFoundError:
                 print("infra_failure: install the optional postgres dependency group", file=sys.stderr)
                 return 20
             try:
-                records = postgres.proof(args.pg_bin)
+                case = "BFA-005" if args.command == "postgres-migration" else args.case_id
+                if case is not None and case not in postgres.POSTGRES_CASES:
+                    parser.error(f"case {case} has no PostgreSQL companion")
+                selected = (case,) if case else tuple(postgres.POSTGRES_CASES)
+                records = postgres.verify(args.pg_bin, selected)
             except (OSError, postgres.psycopg.Error, subprocess.SubprocessError) as exc:
                 print(f"infra_failure: PostgreSQL fixture: {type(exc).__name__}: {exc}", file=sys.stderr)
                 return 20
+            except Exception as exc:
+                print(f"test_failure: PostgreSQL fixture: {type(exc).__name__}: {exc}", file=sys.stderr)
+                return 30
             for item in records:
                 validate(args.root, "evidence", item)
             print(json.dumps(records, indent=2, sort_keys=True))
             return 0 if [item["outcome"] for item in records] == [
                 "invariant_violation", "invariant_holds"
-            ] else 30
+            ] * len(selected) else 30
         if args.case_id is not None and args.case_id not in LABS:
             parser.error(f"case {args.case_id} is not executable")
         if args.command == "run":

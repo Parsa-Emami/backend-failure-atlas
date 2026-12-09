@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "id": "BFA-008",
+  "slug": "transactional-outbox",
+  "title": "Transactional outbox",
+  "summary": "A process stops after committing business data but before it can publish an event.",
+  "status": "ready",
+  "engine": "sqlite",
+  "invariant": {
+    "statement": "After recovery, one committed order has one emitted event and no stranded outbox row.",
+    "metric": "Durable orders, emitted event count, pending outbox rows"
+  },
+  "workload": [
+    "Commit an example order and stop the producer before publishing.",
+    "Reopen the same local database as a replacement relay.",
+    "Run the relay twice and check persistence and observable delivery."
+  ],
+  "recipe": {
+    "fix": "Commit business data and an outbox row atomically, then relay the durable intent separately.",
+    "regression": "Model the producer failure before send and assert recovery emits the committed intent once under this schedule.",
+    "tradeoff": "A real relay may crash after send but before marking delivery; consumers still need idempotence.",
+    "boundary": "Local SQLite and an in-process receiver; no live broker, concurrent relays, ordering guarantee, or exactly-once delivery."
+  },
+  "references": [
+    {
+      "title": "AWS Prescriptive Guidance: transactional outbox",
+      "url": "https://docs.aws.amazon.com/prescriptive-guidance/latest/cloud-design-patterns/transactional-outbox.html"
+    }
+  ]
+}

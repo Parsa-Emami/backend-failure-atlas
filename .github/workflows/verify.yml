@@ -10,11 +10,21 @@ permissions:
 
 jobs:
   verify:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
+    env:
+      PYTHONUTF8: '1'
     timeout-minutes: 10
     strategy:
       matrix:
-        python: ['3.11', '3.12']
+        include:
+          - os: ubuntu-latest
+            python: '3.11'
+          - os: ubuntu-latest
+            python: '3.12'
+          - os: macos-latest
+            python: '3.12'
+          - os: windows-latest
+            python: '3.12'
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -28,7 +38,7 @@ jobs:
       - run: uv run --locked bfa verify
       - run: uv run --locked python scripts/build_site.py
       - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
-        if: github.repository == 'Parsa-Emami/backend-failure-atlas' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && matrix.python == '3.12'
+        if: github.repository == 'Parsa-Emami/backend-failure-atlas' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && matrix.os == 'ubuntu-latest' && matrix.python == '3.12'
         with:
           path: dist
 

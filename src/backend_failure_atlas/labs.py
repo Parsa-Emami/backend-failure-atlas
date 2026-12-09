@@ -6,6 +6,9 @@ from heapq import heappop, heappush
 from random import Random
 import sqlite3
 
+from .cache_model import cache_freshness_holds, stale_cache_invalidation
+from .reliability import connection_pool, message_delivery, ordered_locks, outbox
+
 
 def payment(fixed: bool) -> dict:
     """One database, simulated client retry after a lost response."""
@@ -155,7 +158,10 @@ def migration(fixed: bool) -> dict:
 
 
 ENGINE = {"BFA-001": "sqlite", "BFA-002": "sqlite", "BFA-003": "sqlite",
-          "BFA-004": "simulation", "BFA-005": "sqlite"}
+          "BFA-004": "simulation", "BFA-005": "sqlite", "BFA-006": "simulation",
+          "BFA-007": "sqlite", "BFA-008": "sqlite", "BFA-009": "simulation", "BFA-010": "simulation"}
+
+POSTGRES_COMPANIONS = frozenset({"BFA-001", "BFA-002", "BFA-003", "BFA-005", "BFA-006"})
 
 # The same invariant predicates run against both variants.
 LABS = {
@@ -168,4 +174,12 @@ LABS = {
                 and 0 < o["retry_attempts"] <= 6 and o["peak_retries_per_tick"] <= 3
                 and o["last_attempt_ms"] < 40 and o["permanent_retries"] == 0),
     "BFA-005": (migration, lambda o: o["foreground_write_served"] and o["unbackfilled_rows"] == 0),
+    "BFA-006": (ordered_locks, lambda o: not o["cycle_observed"] and o["operations_completed"] == 2),
+    "BFA-007": (message_delivery, lambda o: o["deliveries"] == 3
+                and o["first_message_effects"] == o["second_message_effects"] == 1),
+    "BFA-008": (outbox, lambda o: o["orders_committed"] == o["delivered_events"] == 1
+                and o["pending_events"] == 0 and o["recovery_passes"] == 2),
+    "BFA-009": (connection_pool, lambda o: o["offered"] == o["started"] + o["rejected"] == 8
+                and o["started"] >= 2 and o["max_queue_wait_ms"] < o["admission_deadline_ms"]),
+    "BFA-010": (stale_cache_invalidation, cache_freshness_holds),
 }

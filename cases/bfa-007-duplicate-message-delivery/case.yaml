@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "id": "BFA-007",
+  "slug": "duplicate-message-delivery",
+  "title": "Duplicate message delivery",
+  "summary": "A synthetic delivery is acknowledged too late and a local effect is recorded twice.",
+  "status": "ready",
+  "engine": "sqlite",
+  "invariant": {
+    "statement": "Two unique messages cause one committed effect apiece even though one is delivered twice.",
+    "metric": "Attempted deliveries and per-message committed effects"
+  },
+  "workload": [
+    "Process two unique synthetic notification messages.",
+    "Model loss of the first acknowledgement after its local transaction commits.",
+    "Deliver the first message again and count durable effects per message ID."
+  ],
+  "recipe": {
+    "fix": "Write a unique consumer delivery record and its effect in the same database transaction.",
+    "regression": "Deliver IDs [1, 1, 2]; assert effects [1, 1], without dropping the distinct message.",
+    "tradeoff": "The deduplication store needs an eviction policy consistent with redelivery windows.",
+    "boundary": "No live broker or external delivery; measures local transactional effects, not broker exactly-once behavior."
+  },
+  "references": [
+    {
+      "title": "RabbitMQ: consumer acknowledgements and publisher confirms",
+      "url": "https://www.rabbitmq.com/docs/confirms"
+    }
+  ]
+}

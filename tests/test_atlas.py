@@ -22,6 +22,10 @@ ROOT = Path(__file__).resolve().parents[1]
     ("BFA-003", ("reserved", 2), ("reserved", 1)),
     ("BFA-004", ("retry_attempts", 39), ("retry_attempts", 6)),
     ("BFA-005", ("foreground_write_served", False), ("foreground_write_served", True)),
+    ("BFA-006", ("operations_completed", 0), ("operations_completed", 2)),
+    ("BFA-007", ("first_message_effects", 2), ("first_message_effects", 1)),
+    ("BFA-008", ("delivered_events", 0), ("delivered_events", 1)),
+    ("BFA-009", ("max_queue_wait_ms", 12), ("max_queue_wait_ms", 4)),
 ])
 def test_same_invariant_and_determinism(case_id, broken, fixed):
     for variant, outcome, fact in (("broken","invariant_violation",broken),
@@ -113,3 +117,12 @@ def test_readme_lists_every_ready_case():
     for case in catalog(ROOT).values():
         if case["status"] == "ready":
             assert f'cases/{case["id"].lower()}-{case["slug"]}/case.yaml' in readme
+
+
+@pytest.mark.parametrize("case_id", sorted(LABS))
+def test_release_repeatability(case_id):
+    for variant, outcome in (("broken", "invariant_violation"), ("fixed", "invariant_holds")):
+        first = evidence(case_id, variant)
+        assert first["outcome"] == outcome
+        validate(ROOT, "evidence", first)
+        assert all(evidence(case_id, variant) == first for _ in range(9))

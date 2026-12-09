@@ -30,7 +30,7 @@ assert:
 
 ## Relative Update vs. Compare-and-Swap
 
-In the `BFA-002` SQLite fixture, both approaches preserve `118`, but they solve slightly different problems:
+The BFA-002 SQLite fixture demonstrates a relative `UPDATE`. Compare-and-swap is an alternative: detect a stale snapshot, then either reject the stale attempt or re-read and retry according to the operation's rules.
 
 - **Relative update** (`UPDATE ... SET value = value + delta`, per [SQLite `UPDATE`](https://www.sqlite.org/lang_update.html)): evaluates `value + delta` against the row's committed value inside the write statement, so blind concurrent increments compose without client retries. It only fits operations that can be expressed purely relative to the current column state.
-- **Compare-and-swap** (`UPDATE ... SET value = new_value WHERE value = expected` or `WHERE version = expected`): detects stale snapshots instead of composing them, rejecting or forcing a retry on the second writer when another update landed first. It generalizes to arbitrary state transitions where the next state depends on business rules checked after the read.
+- **Compare-and-swap** (`UPDATE ... SET value = new_value WHERE value = expected` or `WHERE version = expected`): a stale write affects zero rows instead of overwriting the prior update, so preserving both accepted increments requires re-reading the updated state and retrying the second delta. It generalizes to arbitrary state transitions where the next state depends on business rules checked after the read.

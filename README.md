@@ -44,6 +44,6 @@ Case contracts describe the schedule, assertion, cost and limits. The default ca
 
 ## Help improve it
 
-The most useful first contribution is running one case from a clean checkout and telling us whether the expected result was obvious. Fork if you want to adapt a recipe or submit a change; star only if it genuinely helps you find it again. [Contributor guide](CONTRIBUTING.md) · [First clean-checkout task](https://github.com/Parsa-Emami/backend-failure-atlas/issues/7) · [First docs task](https://github.com/Parsa-Emami/backend-failure-atlas/issues/10)
+The most useful first contribution is running one case from a clean checkout and telling us whether the expected result was obvious. Fork if you want to adapt a recipe or submit a change; star only if it genuinely helps you find it again. [Contributor guide](CONTRIBUTING.md) · [Independent first-run review](docs/FIRST-RUN-REVIEW.md) · [Submit a report](https://github.com/Parsa-Emami/backend-failure-atlas/issues/7) · [First docs task](https://github.com/Parsa-Emami/backend-failure-atlas/issues/10)
 
 **Status:** development preview, not a stable release. [Engineering decisions](docs/ARCHITECTURE.md) · [Apache-2.0](LICENSE)

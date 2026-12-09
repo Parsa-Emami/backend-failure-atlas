@@ -11,7 +11,7 @@ A date is a checkpoint, not permission to publish. “Built” means implemented
 | BFA-04 | Static case catalog, proof JSON, accessible search and subpath checks | Built; reading remains available without JavaScript |
 | BFA-05 | Fork-safe CI and gated Pages workflow | Built; deployment evidence belongs to GitHub |
 | BFA-06 | Governance, issue templates and first-fork instructions | Built |
-| BFA-07 | Clean-runner test matrix and independent review | Runner checks automated; external acceptance tracked in [#7](https://github.com/Parsa-Emami/backend-failure-atlas/issues/7) |
+| BFA-07 | Clean-runner test matrix and independent review | Runner checks automated; [independent first-run protocol](FIRST-RUN-REVIEW.md), reports tracked in [#7](https://github.com/Parsa-Emami/backend-failure-atlas/issues/7) |
 | BFA-08 | Retry storm, migration, applicable PostgreSQL companions and MVP acceptance | Cases and companion checks implemented; independent preview acceptance pending |
 | BFA-09 | Deadlock (006) and duplicate delivery (007) | Built; see the engine-specific acceptance notes |
 | BFA-10 | Transactional outbox (008), pool exhaustion (009) | Built as local reliability fixtures |

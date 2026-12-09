@@ -33,7 +33,7 @@ Save one comparable JSON record with `uv run --locked bfa run BFA-001 fixed --ev
 | [BFA-004 Retry storm](cases/bfa-004-retry-storm/case.yaml) | Extra attempts under the same synthetic workload: **39 → 6** |
 | [BFA-005 Unsafe database migration](cases/bfa-005-unsafe-migration/case.yaml) | Foreground SQLite write under the scheduled lock budget: **blocked → served** |
 
-Case contracts describe the schedule, assertion, cost and limits. Database examples are SQLite references, **not** PostgreSQL parity, production-load tests, or evidence of exactly-once external charging. The retry simulator uses a virtual clock and a repeatable seed, not a network service.
+Case contracts describe the schedule, assertion, cost and limits. The default database examples use SQLite. BFA-005 also has an [opt-in real PostgreSQL fixture](docs/POSTGRESQL.md); the other cases do not claim PostgreSQL parity. These cases are not production-load tests or evidence of exactly-once external charging. The retry simulator uses a virtual clock and a repeatable seed, not a network service.
 
 ## Help improve it
 

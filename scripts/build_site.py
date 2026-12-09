@@ -68,6 +68,8 @@ def build(output: Path) -> None:
                        for r in case["references"])
         recipe = "".join(f"<dt>{key.title()}</dt><dd>{escape(value)}</dd>"
                          for key, value in case["recipe"].items())
+        companion = (f'<p><a href="{REPO}/blob/main/docs/POSTGRESQL.md">Run the optional real PostgreSQL companion</a></p>'
+                     if ident == "BFA-005" else "")
         write(output / route, page(case["title"], "../../", f"""
 <p class="eyebrow">{ident} / {escape(case["engine"])}</p><h1>{name}</h1><p class="lede">{summary}</p>
 <section class="invariant"><h2>Invariant</h2><p>{escape(case["invariant"]["statement"])}</p>
@@ -78,7 +80,7 @@ def build(output: Path) -> None:
 uv run --locked bfa run {ident} broken
 uv run --locked bfa run {ident} fixed
 uv run --locked bfa verify {ident}</code></pre>
-<p>The broken command deliberately exits 10; the fixed command must exit 0.</p>
+<p>The broken command deliberately exits 10; the fixed command must exit 0.</p>{companion}
 <h2>Regression recipe</h2><dl>{recipe}</dl><h2>References</h2><ul>{refs}</ul>
 <p><a href="{REPO}/tree/main/cases/{directory}">Read the case contract on GitHub</a></p>
 """))

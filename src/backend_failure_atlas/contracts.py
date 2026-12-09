@@ -6,7 +6,7 @@ from pathlib import Path
 from jsonschema import Draft202012Validator
 import yaml
 
-from .labs import LABS
+from .labs import ENGINE, LABS
 
 
 def validate(root: Path, schema: str, value: object) -> None:
@@ -29,4 +29,6 @@ def catalog(root: Path) -> dict[str, dict]:
         result[ident] = case
     if {i for i, c in result.items() if c["status"] == "ready"} != set(LABS):
         raise ValueError("Ready case catalog and executable registry differ")
+    if set(ENGINE) != set(LABS) or any(result[i]["engine"] != ENGINE[i] for i in ENGINE):
+        raise ValueError("Case engine metadata and executable registry differ")
     return result

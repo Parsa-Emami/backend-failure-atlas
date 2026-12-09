@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import sqlite3
+import subprocess
 import sys
 from tempfile import NamedTemporaryFile
 
@@ -12,7 +13,7 @@ from jsonschema.exceptions import SchemaError, ValidationError
 from yaml import YAMLError
 
 from .contracts import catalog, validate
-from .labs import LABS
+from .labs import ENGINE, LABS
 
 EXIT = {"invariant_holds": 0, "invariant_violation": 10, "infra_failure": 20, "test_failure": 30}
 
@@ -35,7 +36,7 @@ def evidence(case_id: str, variant: str) -> dict:
             outcome = "invariant_holds" if result else "invariant_violation"
         except Exception as exc:
             outcome, detail = "test_failure", type(exc).__name__
-    return {"schema_version": 1, "case_id": case_id, "variant": variant,
+    return {"schema_version": 1, "case_id": case_id, "variant": variant, "engine": ENGINE[case_id],
             "outcome": outcome, "observed": observed, "diagnostic": detail}
 
 
@@ -63,6 +64,8 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("--evidence", type=Path)
     verify = sub.add_parser("verify")
     verify.add_argument("case_id", nargs="?", type=str.upper)
+    pg = sub.add_parser("postgres-migration", help="opt-in BFA-005 proof on a disposable PostgreSQL cluster")
+    pg.add_argument("--pg-bin", type=Path, required=True)
     args = parser.parse_args(argv)
     try:
         cases = catalog(args.root)
@@ -70,6 +73,23 @@ def main(argv: list[str] | None = None) -> int:
             for ident, case in cases.items():
                 print(f'{ident}  {case["status"]:5}  {case["title"]}')
             return 0
+        if args.command == "postgres-migration":
+            try:
+                from . import postgres
+            except ModuleNotFoundError:
+                print("infra_failure: install the optional postgres dependency group", file=sys.stderr)
+                return 20
+            try:
+                records = postgres.proof(args.pg_bin)
+            except (OSError, postgres.psycopg.Error, subprocess.SubprocessError) as exc:
+                print(f"infra_failure: PostgreSQL fixture: {type(exc).__name__}: {exc}", file=sys.stderr)
+                return 20
+            for item in records:
+                validate(args.root, "evidence", item)
+            print(json.dumps(records, indent=2, sort_keys=True))
+            return 0 if [item["outcome"] for item in records] == [
+                "invariant_violation", "invariant_holds"
+            ] else 30
         if args.case_id is not None and args.case_id not in LABS:
             parser.error(f"case {args.case_id} is not executable")
         if args.command == "run":

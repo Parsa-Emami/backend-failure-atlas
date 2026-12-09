@@ -16,6 +16,7 @@ bfa = "backend_failure_atlas.cli:main"
 
 [dependency-groups]
 dev = ["pytest>=8,<10"]
+postgres = ["psycopg[binary]>=3.2,<4"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/backend_failure_atlas"]

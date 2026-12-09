@@ -1,0 +1,34 @@
+{
+  "schema_version": 1,
+  "id": "BFA-010",
+  "slug": "stale-cache-invalidation",
+  "title": "Stale cache invalidation",
+  "summary": "A delayed cache fill arrives after an invalidation and offers an obsolete catalog revision.",
+  "status": "ready",
+  "engine": "simulation",
+  "invariant": {
+    "statement": "After revision 2 is committed and its invalidation has been observed, an in-flight fill for revision 1 cannot repopulate the cache; two new reads must see revision 2.",
+    "metric": "Committed revision, first and repeat read revisions, stale fill acceptance"
+  },
+  "workload": [
+    "Start a read that captured synthetic catalog revision 1 and hold its completion.",
+    "Commit revision 2 and deliver its invalidation before the old fill completes.",
+    "Complete the older fill, then read the same catalog item twice."
+  ],
+  "recipe": {
+    "fix": "Track a monotonic invalidation watermark and reject fills older than it or the cached revision.",
+    "regression": "Control the order explicitly; check old fill rejection and both post-invalidation reads using the same predicate.",
+    "tradeoff": "Version tokens require a consistent source of revisions and state for invalidation watermarks; discarded fills can increase origin traffic.",
+    "boundary": "One synthetic cache key and a delivered invalidation. No endpoint, multi-tenant data, network, or claim of consistency when invalidation is delayed or lost."
+  },
+  "references": [
+    {
+      "title": "Redis: client-side caching and avoiding race conditions",
+      "url": "https://redis.io/docs/latest/develop/reference/client-side-caching/"
+    },
+    {
+      "title": "Microsoft: cache-aside consistency",
+      "url": "https://learn.microsoft.com/en-us/azure/architecture/patterns/cache-aside"
+    }
+  ]
+}

@@ -8,15 +8,15 @@ A date is a checkpoint, not permission to publish. “Built” means implemented
 | BFA-01 | Versioned case/evidence contracts, registry, scaffold and locked setup | Built |
 | BFA-02 | CLI classifier, proof pairing and executable BFA-001 | Built |
 | BFA-03 | Deterministic BFA-002 and BFA-003 | Built |
-| BFA-04 | No-JS case catalog, proof JSON and subpath checks | Built |
+| BFA-04 | Static case catalog, proof JSON, accessible search and subpath checks | Built; reading remains available without JavaScript |
 | BFA-05 | Fork-safe CI and gated Pages workflow | Built; deployment evidence belongs to GitHub |
 | BFA-06 | Governance, issue templates and first-fork instructions | Built |
-| BFA-07 | Clean-machine trial and independent review | External acceptance pending |
-| BFA-08 | Retry storm and migration cases; MVP acceptance | Both cases built; BFA-005 PostgreSQL proof automated; other engine parity and preview acceptance pending |
-| BFA-09 | PostgreSQL deadlock (006), duplicate delivery (007) | Planned |
-| BFA-10 | Transactional outbox (008), pool exhaustion (009) | Planned |
-| BFA-11 | Tenant cache regression (010), release candidate checks | Planned |
-| BFA-12 | Release and launch review | Planned |
+| BFA-07 | Clean-runner test matrix and independent review | Runner checks automated; external acceptance tracked in [#7](https://github.com/Parsa-Emami/backend-failure-atlas/issues/7) |
+| BFA-08 | Retry storm, migration, applicable PostgreSQL companions and MVP acceptance | Cases and companion checks implemented; independent preview acceptance pending |
+| BFA-09 | Deadlock (006) and duplicate delivery (007) | Built; see the engine-specific acceptance notes |
+| BFA-10 | Transactional outbox (008), pool exhaustion (009) | Built as local reliability fixtures |
+| BFA-11 | Stale cache invalidation (010), release candidate checks | Local cache freshness fixture built; release gates remain separate |
+| BFA-12 | Release and launch review | Public introduction posted; no stable release before external acceptance |
 
 ## 30 / 60 / 90 checkpoints
 
@@ -26,9 +26,8 @@ A date is a checkpoint, not permission to publish. “Built” means implemented
 
 ## Backlog beyond the preview
 
-1. **P0:** Collect clean Windows/macOS/Linux reports; store sanitized evidence in issues with permission.
-2. **P0:** Add PostgreSQL parity with local roles/schemas and deterministic concurrent lock schedules. Extend the existing PostgreSQL migration fixture with additional arrival schedules, a longer backfill and version coverage. Label engine semantics separately.
-3. **P1:** For deadlock use the same business intents without requiring the fixed path to repeat the deadlocking lock order. Treat SQLSTATE 40P01 distinctly; a connection error cannot establish a deadlock.
-4. **P1:** Duplicate delivery/outbox fixtures should separate deduplication of committed effects from downstream delivery. Pool lab should measure queue wait and bounded acquisition; no load generation against endpoints.
-5. **P1:** Cache case should use fake data, a scoped-key regression and documented cache semantics. Add Redis only if a distributed behavior cannot be modeled adequately or multiple accepted cases need it.
-6. **P2:** Benchmark contributor setup, expand case browsing, add translations only with maintainers and validate links under forks. Keep one authoritative catalog.
+1. **P0:** Collect clean Windows/macOS/Linux reports from people who did not build the project; store sanitized evidence in issues with permission.
+2. **P0:** Extend the PostgreSQL migration fixture with additional arrival schedules, a longer backfill and version coverage. Treat different database modes and SQLSTATEs as separate observed evidence.
+3. **P1:** Turn useful report feedback into onboarding fixes and validate case recipes with external educators and maintainers. Run a measured accessibility review and asset inventory before a release candidate.
+4. **P1:** Expand deterministic fixtures only when they add an observable, transferable lesson. The cache model is limited to freshness of one synthetic data item and neither runs Redis nor models an authorization flaw.
+5. **P2:** Add translations only with maintainers and validate links under forks. Keep one authoritative catalog.

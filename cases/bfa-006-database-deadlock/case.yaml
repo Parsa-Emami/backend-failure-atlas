@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "id": "BFA-006",
+  "slug": "database-deadlock",
+  "title": "Database deadlock",
+  "summary": "Opposite lock orders leave two synthetic operations each waiting for the other.",
+  "status": "ready",
+  "engine": "simulation",
+  "invariant": {
+    "statement": "Both operations finish without a cycle in the wait-for graph.",
+    "metric": "Detected cycle and completed operations"
+  },
+  "workload": [
+    "Plan two operations that each require resource 1 and resource 2.",
+    "Advance both operations one lock request per round.",
+    "Compare conflicting acquisition orders with the same canonical ordering."
+  ],
+  "recipe": {
+    "fix": "Acquire the same resources in a consistent total order regardless of business intent.",
+    "regression": "Assert two operations complete and no wait cycle appears.",
+    "tradeoff": "Consistent order requires shared conventions; serialization can still cause queueing.",
+    "boundary": "Default evidence is a deterministic two-resource model. The opt-in PostgreSQL companion separately tests real row locks and SQLSTATE 40P01."
+  },
+  "references": [
+    {
+      "title": "PostgreSQL: explicit locking and deadlock avoidance",
+      "url": "https://www.postgresql.org/docs/current/explicit-locking.html"
+    }
+  ]
+}

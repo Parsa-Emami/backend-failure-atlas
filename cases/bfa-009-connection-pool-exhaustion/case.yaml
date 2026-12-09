@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "id": "BFA-009",
+  "slug": "connection-pool-exhaustion",
+  "title": "Connection pool exhaustion",
+  "summary": "An unbounded synthetic wait queue exceeds acquisition deadlines when both connections are busy.",
+  "status": "ready",
+  "engine": "simulation",
+  "invariant": {
+    "statement": "Every request is admitted or rejected, at least two start, and admitted requests start strictly before the acquisition deadline.",
+    "metric": "Admitted and rejected counts, longest admitted wait"
+  },
+  "workload": [
+    "Give a two-slot pool eight simultaneous virtual requests with equal holding times.",
+    "Use the earliest available connection for each acquisition.",
+    "Compare unbounded admission against a strict five-tick acquisition deadline."
+  ],
+  "recipe": {
+    "fix": "Bound time to acquire a connection and reject overload instead of holding requests beyond their deadlines.",
+    "regression": "Assert all requests are accounted for and no admitted request exceeds its acquisition deadline.",
+    "tradeoff": "Fail-fast admission trades throughput during bursts for predictable waiting; tune using real workload evidence.",
+    "boundary": "Virtual clock and fixed arrival schedule only, not a load benchmark or a test against an actual service."
+  },
+  "references": [
+    {
+      "title": "Psycopg: connection pool timeouts and queue bounds",
+      "url": "https://www.psycopg.org/psycopg3/docs/api/pool.html"
+    }
+  ]
+}

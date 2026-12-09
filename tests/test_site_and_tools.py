@@ -10,6 +10,8 @@ from urllib.parse import urlsplit
 import pytest
 import yaml
 
+from backend_failure_atlas.contracts import catalog
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -32,8 +34,18 @@ def test_site_subpath_and_evidence(tmp_path):
                            "--output", str(out)], capture_output=True, text=True)
     assert proc.returncode == 0, proc.stderr
     index = json.loads((out/"case-index.json").read_text())
-    assert len(index["cases"]) == 5
+    expected = {code for code, case in catalog(ROOT).items() if case["status"] == "ready"}
+    assert {case["id"] for case in index["cases"]} == expected
+    assert len(index["cases"]) == len(expected)
+    home = (out / "index.html").read_text()
+    assert home.count('class="case-card"') == len(expected)
+    assert 'data-filters hidden' in home  # The whole catalog remains available without JS.
+    assert 'assets/atlas.css' in home and 'assets/atlas.js' in home
+    assert 'id="catalog"' in home
     for case in index["cases"]:
+        page = (out / case["route"]).read_text()
+        assert all(f'id="{anchor}"' in page for anchor in ("invariant", "evidence", "run", "recipe"))
+        assert 'Download Broken JSON' in page and 'Download Fixed JSON' in page
         parent = (out / case["route"]).parent
         for name, outcome in (("broken", "invariant_violation"),("fixed","invariant_holds")):
             ev = json.loads((parent / f"{name}.json").read_text())

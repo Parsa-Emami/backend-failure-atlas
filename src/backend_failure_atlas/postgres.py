@@ -1,4 +1,4 @@
-"""Opt-in migration proof on a disposable PostgreSQL Unix socket."""
+"""Opt-in database proofs on a disposable PostgreSQL Unix socket."""
 from __future__ import annotations
 
 from contextlib import contextmanager
@@ -7,6 +7,8 @@ import subprocess
 from tempfile import TemporaryDirectory
 
 import psycopg
+
+from .labs import LABS
 
 LOCK_BUDGET_MS = 100
 
@@ -80,21 +82,165 @@ def check(record: dict) -> bool:
             and record["normalization_errors"] == 0 and record["total_rows"] == 4)
 
 
-def proof(pg_bin: Path) -> list[dict]:
+
+def payment(fixed: bool, connect: dict) -> dict:
+    """Scoped business idempotency after a lost acknowledgement, not a live transfer."""
+    with psycopg.connect(**connect, autocommit=True) as db:
+        db.execute("DROP TABLE IF EXISTS bfa_ledger, bfa_requests")
+        db.execute("CREATE TABLE bfa_ledger (scope text, amount int)")
+        db.execute("CREATE TABLE bfa_requests (scope text, key text, amount int, PRIMARY KEY(scope, key))")
+
+        def charge(scope, key, amount):
+            with db.transaction():
+                if fixed:
+                    inserted = db.execute(
+                        "INSERT INTO bfa_requests VALUES (%s,%s,%s) ON CONFLICT DO NOTHING RETURNING amount",
+                        (scope, key, amount),
+                    ).fetchone()
+                    if inserted is None:
+                        saved, = db.execute(
+                            "SELECT amount FROM bfa_requests WHERE scope=%s AND key=%s", (scope, key)
+                        ).fetchone()
+                        return "replayed" if saved == amount else "conflict"
+                db.execute("INSERT INTO bfa_ledger VALUES (%s,%s)", (scope, amount))
+                return "committed"
+
+        charge("shop-a", "order-1", 1200)
+        replay = charge("shop-a", "order-1", 1200)
+        mismatch = charge("shop-a", "order-1", 1500)
+        charge("shop-b", "order-1", 500)
+        rows = dict(db.execute("SELECT scope, count(*) FROM bfa_ledger GROUP BY scope").fetchall())
+    return {"first_scope_effects": rows["shop-a"], "other_scope_effects": rows["shop-b"],
+            "replay": replay, "payload_mismatch": mismatch}
+
+
+@contextmanager
+def two_sessions(connect: dict):
+    with psycopg.connect(**connect, autocommit=True) as first, psycopg.connect(
+        **connect, autocommit=True,
+    ) as second:
+        yield first, second
+
+
+def lost_update(fixed: bool, connect: dict) -> dict:
+    """Two sessions; the explicit schedule guarantees both snapshots predate writes."""
+    with two_sessions(connect) as (first, second):
+        first.execute("DROP TABLE IF EXISTS bfa_counter")
+        first.execute("CREATE TABLE bfa_counter (value int NOT NULL)")
+        first.execute("INSERT INTO bfa_counter VALUES (100)")
+        snapshots = [db.execute("SELECT value FROM bfa_counter").fetchone()[0] for db in (first, second)]
+        accepted = 0
+        for db, snapshot, delta in zip((first, second), snapshots, (7, 11), strict=True):
+            write = db.execute(
+                "UPDATE bfa_counter SET value=value+%s" if fixed else "UPDATE bfa_counter SET value=%s",
+                (delta if fixed else snapshot + delta,),
+            )
+            accepted += write.rowcount
+        final, = first.execute("SELECT value FROM bfa_counter").fetchone()
+    return {"final": final, "expected": 118, "accepted_updates": accepted}
+
+
+def inventory(fixed: bool, connect: dict) -> dict:
+    with two_sessions(connect) as (first, second):
+        first.execute("DROP TABLE IF EXISTS bfa_inventory, bfa_reservations")
+        first.execute("CREATE TABLE bfa_inventory (available int NOT NULL)")
+        first.execute("CREATE TABLE bfa_reservations (customer text PRIMARY KEY)")
+        first.execute("INSERT INTO bfa_inventory VALUES (1)")
+        snapshots = [db.execute("SELECT available FROM bfa_inventory").fetchone()[0] for db in (first, second)]
+        for db, customer, snapshot in zip((first, second), ("a", "b"), snapshots, strict=True):
+            with db.transaction():
+                if fixed:
+                    claimed = db.execute(
+                        "UPDATE bfa_inventory SET available=available-1 WHERE available>0"
+                    ).rowcount == 1
+                else:
+                    claimed = snapshot > 0
+                    if claimed:
+                        db.execute("UPDATE bfa_inventory SET available=%s", (snapshot - 1,))
+                if claimed:
+                    db.execute("INSERT INTO bfa_reservations VALUES (%s)", (customer,))
+        stock, = first.execute("SELECT available FROM bfa_inventory").fetchone()
+        reserved, = first.execute("SELECT count(*) FROM bfa_reservations").fetchone()
+    return {"remaining": stock, "reserved": reserved, "initial": 1}
+
+
+def deadlock(fixed: bool, connect: dict) -> dict:
+    """Coordinate two PostgreSQL row-lock plans; never relies on wall-clock sleeps."""
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    with psycopg.connect(**connect, autocommit=True) as setup:
+        setup.execute("DROP TABLE IF EXISTS bfa_deadlock")
+        setup.execute("CREATE TABLE bfa_deadlock (id int PRIMARY KEY, changes int NOT NULL)")
+        setup.execute("INSERT INTO bfa_deadlock VALUES (1,0), (2,0)")
+    first_locks = Barrier(2, timeout=5)
+
+    def execute(plan):
+        with psycopg.connect(**connect, autocommit=True) as db:
+            db.execute("SET deadlock_timeout = '100ms'")
+            try:
+                with db.transaction():
+                    db.execute("UPDATE bfa_deadlock SET changes=changes+1 WHERE id=%s", (plan[0],))
+                    if not fixed:
+                        # The mutually exclusive first locks are both owned before either waits.
+                        first_locks.wait()
+                    db.execute("UPDATE bfa_deadlock SET changes=changes+1 WHERE id=%s", (plan[1],))
+                return "ok"
+            except psycopg.errors.DeadlockDetected as exc:
+                return exc.sqlstate
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = sorted(pool.map(execute, ((1, 2), (1, 2) if fixed else (2, 1))))
+    with psycopg.connect(**connect, autocommit=True) as check_rows:
+        effects, = check_rows.execute("SELECT sum(changes) FROM bfa_deadlock").fetchone()
+    return {"cycle_observed": "40P01" in results, "deadlocks": results.count("40P01"),
+            "operations_completed": results.count("ok"), "row_effects": effects}
+
+
+def deadlock_invariant(observed: dict) -> bool:
+    return LABS["BFA-006"][1](observed) and observed["deadlocks"] == 0 and observed["row_effects"] == 4
+
+
+POSTGRES_CASES = {
+    "BFA-001": (payment, LABS["BFA-001"][1], {
+        "first_scope_effects": 3, "other_scope_effects": 1,
+        "replay": "committed", "payload_mismatch": "committed",
+    }),
+    "BFA-002": (lost_update, LABS["BFA-002"][1], {
+        "final": 111, "expected": 118, "accepted_updates": 2,
+    }),
+    "BFA-003": (inventory, LABS["BFA-003"][1], {
+        "remaining": 0, "reserved": 2, "initial": 1,
+    }),
+    "BFA-005": (migration, check, {
+        "foreground_sqlstate": "55P03", "foreground_write_served": False, "unbackfilled_rows": 0,
+        "normalization_errors": 0, "total_rows": 3, "lock_budget_ms": LOCK_BUDGET_MS,
+    }),
+    "BFA-006": (deadlock, deadlock_invariant, {
+        "cycle_observed": True, "deadlocks": 1, "operations_completed": 1, "row_effects": 2,
+    }),
+}
+
+
+def proof(pg_bin: Path, case_id: str = "BFA-005") -> list[dict]:
+    return verify(pg_bin, (case_id,))
+
+
+def verify(pg_bin: Path, case_ids: tuple[str, ...]) -> list[dict]:
     with cluster(pg_bin) as connection:
         results = []
-        for variant in ("broken", "fixed"):
-            observed = migration(variant == "fixed", connection)
-            outcome = "invariant_holds" if check(observed) else "invariant_violation"
-            diagnostic = None
-            if variant == "broken" and not (
-                observed["foreground_sqlstate"] == "55P03"
-                and observed["total_rows"] == 3
-                and observed["unbackfilled_rows"] == observed["normalization_errors"] == 0
-            ):
-                # No false positive from a missing row caused by another regression.
-                outcome, diagnostic = "test_failure", "UnexpectedBrokenObservation"
-            results.append({"schema_version": 1, "case_id": "BFA-005", "engine": "postgresql",
-                            "variant": variant, "outcome": outcome, "observed": observed,
-                            "diagnostic": diagnostic})
+        for case_id in case_ids:
+            workload, invariant, expected_broken = POSTGRES_CASES[case_id]
+            for variant in ("broken", "fixed"):
+                observed = workload(variant == "fixed", connection)
+                outcome = "invariant_holds" if invariant(observed) else "invariant_violation"
+                diagnostic = None
+                if variant == "broken" and (
+                    outcome != "invariant_violation" or observed != expected_broken
+                ):
+                    # A generic failure (or unintended violation) is not evidence.
+                    outcome, diagnostic = "test_failure", "UnexpectedBrokenObservation"
+                results.append({"schema_version": 1, "case_id": case_id, "engine": "postgresql",
+                                "variant": variant, "outcome": outcome, "observed": observed,
+                                "diagnostic": diagnostic})
     return results

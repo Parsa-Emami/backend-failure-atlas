@@ -9,8 +9,9 @@ from pathlib import Path
 import shutil
 
 from backend_failure_atlas.cli import evidence
-from backend_failure_atlas.contracts import catalog, validate
+from backend_failure_atlas.contracts import catalog
 from backend_failure_atlas.labs import POSTGRES_COMPANIONS
+from backend_failure_atlas.pairs import VARIANTS, validate_pairs
 
 ROOT = Path(__file__).resolve().parents[1]
 REPO = "https://github.com/Parsa-Emami/backend-failure-atlas"
@@ -199,11 +200,10 @@ def build(output: Path) -> None:
             continue
         directory = f'{ident.lower()}-{case["slug"]}'
         route = f"cases/{directory}/index.html"
-        records = [evidence(ident, variant) for variant in ("broken", "fixed")]
-        if [r["outcome"] for r in records] != ["invariant_violation", "invariant_holds"]:
+        records = [evidence(ident, variant) for variant in VARIANTS]
+        if not validate_pairs(ROOT, records, [(ident, case["engine"])]):
             raise ValueError(f"{ident} has no valid broken/fixed proof")
         for record in records:
-            validate(ROOT, "evidence", record)
             proof_path = f'cases/{directory}/{record["variant"]}.json'
             write(output / proof_path, dump(record))
             actual = (output / proof_path).read_bytes()

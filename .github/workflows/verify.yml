@@ -34,6 +34,11 @@ jobs:
           enable-cache: false
           version: "0.13.13"
       - run: uv sync --locked --python ${{ matrix.python }}
+      - name: Check the evidence boundary's style and static lint
+        if: matrix.os == 'ubuntu-latest' && matrix.python == '3.12'
+        run: |
+          uv run --locked --group quality ruff check src/backend_failure_atlas/cli.py src/backend_failure_atlas/pairs.py scripts/build_site.py tests/test_pair_contract.py tests/test_module_boundaries.py
+          uv run --locked --group quality ruff format --check src/backend_failure_atlas/pairs.py tests/test_pair_contract.py tests/test_module_boundaries.py
       - run: uv run --locked pytest -q
       - run: uv run --locked bfa verify
       - run: uv run --locked python scripts/build_site.py

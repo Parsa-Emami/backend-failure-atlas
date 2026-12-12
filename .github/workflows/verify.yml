@@ -67,9 +67,41 @@ jobs:
       - run: uv sync --locked --python 3.12 --group postgres
       - run: uv run --locked --group postgres pytest -q tests/test_postgres_migration.py
 
+  redis:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@94527f2e458b27549849d47d273a16bec83a01e9 # v7
+        with:
+          enable-cache: false
+          version: "0.13.13"
+      - name: Locate or extract Redis tools without starting a host service
+        shell: bash
+        run: |
+          set -euo pipefail
+          if command -v redis-server >/dev/null && command -v redis-cli >/dev/null; then
+            redis_bin="$(dirname "$(command -v redis-server)")"
+          else
+            work="$(mktemp -d)"
+            (
+              cd "$work"
+              apt-get download redis-server redis-tools
+              for file in ./*.deb; do dpkg-deb -x "$file" unpacked; done
+            )
+            redis_bin="$work/unpacked/usr/bin"
+          fi
+          "$redis_bin/redis-server" --version
+          test -x "$redis_bin/redis-cli"
+          echo "BFA_REDIS_BIN=$redis_bin" >> "$GITHUB_ENV"
+      - run: uv sync --locked --python 3.12
+      - run: uv run --locked pytest -q tests/test_redis_companion.py
+
   deploy:
     if: github.repository == 'Parsa-Emami/backend-failure-atlas' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    needs: [verify, postgres]
+    needs: [verify, postgres, redis]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     concurrency:

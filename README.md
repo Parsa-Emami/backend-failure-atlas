@@ -1,29 +1,51 @@
 # Backend Failure Atlas
 
-**Reproduce the failure. Run the same invariant against the fix. Take the regression recipe back to your codebase.**
+**Small, executable reliability labs that prove a backend fix with the same assertion that catches the failure.**
 
-Start with a payment intent whose response gets lost. The client retries, and a broken implementation records three effects for one key. The corrected implementation records one, replays the original intent, rejects a different payload and lets another tenant reuse the key independently.
+[Try duplicate payments in your browser](https://parsa-emami.github.io/backend-failure-atlas/cases/bfa-001-duplicate-payment/index.html) · [Browse all labs](https://parsa-emami.github.io/backend-failure-atlas/) · [Run locally](#verify-the-first-failure)
 
-[Browse the Atlas](https://parsa-emami.github.io/backend-failure-atlas/) · [Contribute](CONTRIBUTING.md) · [Roadmap](docs/ROADMAP.md) · [Support this project](docs/SUPPORT.md)
+**Status: public development preview, not a stable or tagged release.** The browser shows pre-generated evidence; run the lab locally for a fresh result. [Release gates](docs/ROADMAP.md) · [Independent first-run review](docs/FIRST-RUN-REVIEW.md)
 
-[Read the launch announcement and share what happened on your machine.](https://github.com/Parsa-Emami/backend-failure-atlas/discussions/9)
+[![Backend Failure Atlas duplicate-payment case: 3 ledger entries broken, 1 fixed](docs/images/duplicate-payment-preview.webp)](https://parsa-emami.github.io/backend-failure-atlas/cases/bfa-001-duplicate-payment/index.html)
+
+*Screenshot of the public SQLite preview, not an installed lab result.*
+
+## What it shows
+
+A payment response is lost and the client retries. The broken model records **three** effects for one scoped key; the fixed model records **one**, replays the original intent, rejects changed payloads and permits independent keys across tenants. Both variants must pass through the same predicate so the comparison tests a behavior rather than a code path.
+
+- Ten runnable cases with deterministic schedules and paired broken/fixed evidence.
+- Versioned case and evidence schemas; export JSON observations for review or regression checks.
+- A static case catalog that works without JavaScript. Optional PostgreSQL companions prove selected database behaviors separately.
 
 ## Verify the first failure
 
-Requires Git, [uv](https://docs.astral.sh/uv/getting-started/installation/) and Python 3.11+. Dependency setup downloads locked packages. The labs then use synthetic inputs and temporary local SQLite storage or virtual time; no Docker, credentials, payment provider, or live traffic.
+**Prerequisites:** Git, [uv](https://docs.astral.sh/uv/getting-started/installation/), and Python 3.11+; CI checks Python 3.11 and 3.12 and pins uv 0.13.13. The first setup downloads locked dependencies. No Docker, secrets, payment provider or live traffic is needed for the default labs.
+
+Clone and install:
 
 ```sh
 git clone https://github.com/Parsa-Emami/backend-failure-atlas.git
 cd backend-failure-atlas
 uv sync --locked
+```
+
+Run these commands **separately**; a successful reproduction of the broken variant exits nonzero on purpose:
+
+```sh
 uv run --locked bfa run BFA-001 broken
 uv run --locked bfa run BFA-001 fixed
 uv run --locked bfa verify
 ```
 
-Run the commands separately: the broken command deliberately exits **10** and reports `invariant_violation`; fixed exits **0** with `invariant_holds`. Exit **20** means a local dependency/environment problem and **30** means an unexpected test/contract problem. Neither is proof of the intended failure. `verify` succeeds only if every selected case violates the invariant when broken and holds when fixed.
+| Variant | Exit | JSON outcome | `observed.first_scope_effects` |
+| --- | ---: | --- | ---: |
+| Broken | 10 | `invariant_violation` | 3 |
+| Fixed | 0 | `invariant_holds` | 1 |
 
-Save one comparable JSON record with `uv run --locked bfa run BFA-001 fixed --evidence result.json`. Compare `observed` rather than interpreting any nonzero exit as a reproduced failure.
+Exit **20** means a dependency or environment problem; **30** means an unexpected test or contract problem. Neither is a reproduced failure. Check the exit immediately with `echo $LASTEXITCODE` in PowerShell or `echo $?` in Bash/zsh. Do not chain broken and fixed with `&&`.
+
+Export a fresh record: `uv run --locked bfa run BFA-001 fixed --evidence result.json`. Compare with the [published broken JSON](https://parsa-emami.github.io/backend-failure-atlas/cases/bfa-001-duplicate-payment/broken.json) and [fixed JSON](https://parsa-emami.github.io/backend-failure-atlas/cases/bfa-001-duplicate-payment/fixed.json). Here JSON and the CLI are public interfaces; there is no hosted API.
 
 ## Cases
 
@@ -40,10 +62,31 @@ Save one comparable JSON record with `uv run --locked bfa run BFA-001 fixed --ev
 | [BFA-009 Connection pool exhaustion](cases/bfa-009-connection-pool-exhaustion/case.yaml) | Maximum virtual wait for admitted work: **12 ms → 4 ms**, with explicit rejections |
 | [BFA-010 Stale cache invalidation](cases/bfa-010-stale-cache-invalidation/case.yaml) | Post-invalidation read revision: **1 → 2** |
 
-Case contracts describe the schedule, assertion, cost and limits. The default cases use SQLite or deterministic models. [Optional PostgreSQL companions](docs/POSTGRESQL.md) cover the applicable database behaviors separately; neither engine stands in for production load. These cases are not production-load tests or evidence of exactly-once external charging. The retry simulator uses a virtual clock and a repeatable seed, not a network service.
+## Architecture and stack
 
-## Help improve it
+```mermaid
+flowchart LR
+  A["Case contract and schema"] --> B["Run the broken and fixed variants"]
+  B --> C["Evaluate both against one invariant"]
+  C --> D["CLI verdict and JSON evidence"]
+  D --> E["Static Pages catalog"]
+```
 
-The most useful first contribution is running one case from a clean checkout and telling us whether the expected result was obvious. Fork if you want to adapt a recipe or submit a change; star only if it genuinely helps you find it again. [Contributor guide](CONTRIBUTING.md) · [Independent first-run review](docs/FIRST-RUN-REVIEW.md) · [Submit a report](https://github.com/Parsa-Emami/backend-failure-atlas/issues/7) · [First docs task](https://github.com/Parsa-Emami/backend-failure-atlas/issues/10)
+Python runs the fixtures; SQLite and in-process virtual schedules keep the default labs portable. PyYAML and jsonschema load and validate the contracts. GitHub Pages serves the generated HTML, CSS and optional JavaScript, not a database or a live service. [Design decisions](docs/ARCHITECTURE.md) · [Case schema](schemas/case.schema.json) · [Evidence schema](schemas/evidence.schema.json)
 
-**Status:** development preview, not a stable release. [Engineering decisions](docs/ARCHITECTURE.md) · [Apache-2.0](LICENSE)
+## Tests and reproducible measurements
+
+```sh
+uv run --locked pytest -q
+uv run --locked bfa verify
+uv run --locked python scripts/build_site.py
+```
+
+[CI workflow](.github/workflows/verify.yml) runs portable tests on Linux, Windows and macOS and checks separate [PostgreSQL fixtures](docs/POSTGRESQL.md). The builder refuses to publish evidence if a broken variant does not violate or a fixed variant does not hold. The table above reports reproducible fixture measurements, not production throughput, cross-engine equivalence, or exactly-once external delivery. For example, BFA-009's wait values use virtual time.
+
+## Scope, maintenance and contribution
+
+- **Safety:** local, synthetic data only. Do not treat the examples as audited production code, point adaptations at live systems, or post private logs. [Security policy and private reporting](SECURITY.md)
+- **Limitations:** the CLI expects a checkout with its catalog and schemas. Real PostgreSQL checks cover only the named companions, not all ten cases. First-run reviewer acceptance is separate from CI; the [v0.1.0 gates](docs/ROADMAP.md#30--60--90-checkpoints) still apply.
+- **Help improve it:** report the first attempted setup, successful or blocked, on [Issue #7](https://github.com/Parsa-Emami/backend-failure-atlas/issues/7). [Contributor guide](CONTRIBUTING.md) · [Starter docs task](https://github.com/Parsa-Emami/backend-failure-atlas/issues/10) · [Discussion](https://github.com/Parsa-Emami/backend-failure-atlas/discussions/9) · [Support](docs/SUPPORT.md)
+- **Maintainer:** [Parsa Emami](https://github.com/Parsa-Emami). **License:** [Apache-2.0](LICENSE).

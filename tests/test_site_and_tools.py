@@ -51,10 +51,26 @@ def test_site_subpath_and_evidence(tmp_path):
     assert "Ledger entries for the same request key" in home
     assert "first scope effects" not in home
     assert 'id="clear-filters" disabled' in home
+    manifest = json.loads((out / "evidence-index.json").read_text())
+    assert manifest["schema_version"] == 1 and len(manifest["files"]) == 2 * len(expected)
+    assert {(entry["case_id"], entry["variant"]) for entry in manifest["files"]} == {
+        (ident, variant) for ident in expected for variant in ("broken", "fixed")
+    }
+    for entry in manifest["files"]:
+        target = (out / entry["path"]).resolve()
+        assert target.is_relative_to(out)
+        proof = target.read_bytes()
+        assert (len(proof), sha256(proof).hexdigest()) == (entry["bytes"], entry["sha256"])
+        document = json.loads(proof)
+        assert (document["case_id"], document["variant"], document["outcome"]) == (
+            entry["case_id"], entry["variant"], entry["outcome"])
     for case in index["cases"]:
         page = (out / case["route"]).read_text()
         assert all(f'id="{anchor}"' in page for anchor in ("invariant", "evidence", "run", "recipe"))
         assert 'Download Broken JSON' in page and 'Download Fixed JSON' in page
+        assert '<details class="observed-diff" open>' in page
+        assert 'data-diff-toggle' in page and 'data-changed="true"' in page
+        assert 'This view does not run the lab' in page
         assert page.index('comparison-compact') < page.index('id="evidence"')
         assert page.count('class="comparison comparison-compact"') == 1
         if case["id"] == "BFA-001":

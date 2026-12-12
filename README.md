@@ -74,6 +74,12 @@ flowchart LR
 
 Python runs the fixtures; SQLite and in-process virtual schedules keep the default labs portable. PyYAML and jsonschema load and validate the contracts. GitHub Pages serves the generated HTML, CSS and optional JavaScript, not a database or a live service. [Design decisions](docs/ARCHITECTURE.md) · [Case schema](schemas/case.schema.json) · [Evidence schema](schemas/evidence.schema.json)
 
+## Field guides and evidence explorer
+
+- [Idempotency: count business effects](docs/guides/IDEMPOTENCY.md)
+- [Distributed transactions: separate commit from delivery](docs/guides/DISTRIBUTED_TRANSACTIONS.md)
+- [Compare observations in the browser](https://parsa-emami.github.io/backend-failure-atlas/cases/bfa-001-duplicate-payment/index.html#evidence). The viewer displays generated evidence; it doesn't execute the lab.
+
 ## Tests and reproducible measurements
 
 ```sh

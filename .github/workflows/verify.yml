@@ -95,6 +95,7 @@ jobs:
             )
             redis_bin="$work/unpacked/usr/bin"
             ln -s "$(command -v redis-cli)" "$redis_bin/redis-cli"
+            ln -s "$(command -v redis-check-rdb)" "$redis_bin/redis-check-rdb"
           fi
           "$redis_bin/redis-server" --version
           test -x "$redis_bin/redis-cli"

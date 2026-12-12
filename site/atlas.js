@@ -35,6 +35,22 @@
     box.hidden = false;
     filter();
   }
+  document.querySelectorAll(".observed-diff").forEach((comparison) => {
+    const toggle = comparison.querySelector("[data-diff-toggle]");
+    const status = comparison.querySelector("[data-diff-status]");
+    const rows = [...comparison.querySelectorAll("tr[data-changed]")];
+    if (!toggle || !status || !rows.length) return;
+    toggle.closest("label").hidden = false;
+    const update = () => {
+      const only = toggle.checked;
+      rows.forEach((row) => { row.hidden = only && row.dataset.changed !== "true"; });
+      const visible = rows.filter((row) => !row.hidden).length;
+      status.textContent = only ? "Showing " + visible + " changed " + (visible === 1 ? "field" : "fields")
+        : "Showing all " + visible + " " + (visible === 1 ? "field" : "fields");
+    };
+    toggle.addEventListener("change", update);
+    update();
+  });
   const copy = document.querySelector("[data-copy]");
   if (copy && navigator.clipboard?.writeText) {
     const source = document.getElementById(copy.dataset.copy);

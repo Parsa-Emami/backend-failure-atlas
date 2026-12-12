@@ -29,6 +29,16 @@ KEY_METRICS = {
     "BFA-008": ("delivered_events", "Events delivered after restart", ""),
     "BFA-009": ("max_queue_wait_ms", "Longest wait for admitted work", " ms"),
     "BFA-010": ("first_read_revision", "Revision served after invalidation", ""),
+    "BFA-011": ("origin_loads", "Origin loads on the same cache miss", ""),
+    "BFA-012": ("remaining", "Records remaining after expiry", ""),
+    "BFA-013": ("second_holder_preserved", "New holder preserved", ""),
+    "BFA-014": ("effects", "Durable effects after restart", ""),
+    "BFA-015": ("processed_good", "Healthy messages processed", ""),
+    "BFA-016": ("revision", "Final stored revision", ""),
+    "BFA-017": ("writer_reads", "Revision visible to the writer", ""),
+    "BFA-018": ("rows_seen", "Rows seen across both pages", ""),
+    "BFA-019": ("available", "Units available after compensation", ""),
+    "BFA-020": ("committed", "Items committed after restart", ""),
 }
 
 
@@ -91,7 +101,7 @@ def comparison_values(case: dict, records: list[dict]) -> tuple[str, str, str]:
     values = [entry[key] for entry in observed]
     if key == "foreground_write_served":
         return label, *("Served" if v is True else "Blocked" for v in values)
-    return label, *(f"{v}{unit}" for v in values)
+    return label, *(f"{json.dumps(v) if isinstance(v, bool) else v}{unit}" for v in values)
 
 
 def comparison_markup(case: dict, records: list[dict], *, compact: bool = False) -> str:
@@ -101,6 +111,34 @@ def comparison_markup(case: dict, records: list[dict], *, compact: bool = False)
 <div class="visual-numbers"><div class="broken"><span>Broken</span><strong>{broken}</strong></div>
 <div class="change" aria-hidden="true">→</div><div class="fixed"><span>Fixed</span><strong>{fixed}</strong></div></div>
 </figure>"""
+
+
+
+def observed_table(records: list[dict]) -> str:
+    broken, fixed = (record["observed"] for record in records)
+    missing = object()
+    def cell(value):
+        if value is missing:
+            return '<span class="absent">Not recorded</span>'
+        return "<code>" + escape(json.dumps(value, ensure_ascii=False, sort_keys=True)) + "</code>"
+    rows = []
+    changes = 0
+    for key in sorted(broken.keys() | fixed.keys()):
+        left, right = broken.get(key, missing), fixed.get(key, missing)
+        # Python equates True with 1. JSON evidence treats those as distinct.
+        same = left is not missing and right is not missing and json.dumps(left, sort_keys=True) == json.dumps(right, sort_keys=True)
+        changes += not same
+        rows.append(f'<tr data-changed="{str(not same).lower()}"><th scope="row">{escape(key)}</th>'
+                    f'<td>{cell(left)}</td><td>{cell(right)}</td><td>{"Same" if same else "Changed"}</td></tr>')
+    return f"""<details class="observed-diff" open>
+<summary>Compare observed fields</summary>
+<p>Recorded evidence only. This view does not run the lab.</p>
+<label class="diff-filter" hidden><input type="checkbox" data-diff-toggle> Show only changed fields</label>
+<p class="diff-status" data-diff-status role="status">{changes} of {len(rows)} fields changed</p>
+<div class="diff-scroll" role="region" tabindex="0" aria-label="Scrollable observed fields table"><table>
+<caption class="sr-only">Broken and fixed observations for the same invariant</caption>
+<thead><tr><th scope="col">Field</th><th scope="col">Broken</th><th scope="col">Fixed</th><th scope="col">Comparison</th></tr></thead>
+<tbody>{''.join(rows)}</tbody></table></div></details>"""
 
 
 def featured_panel(case: dict, records: list[dict]) -> str:
@@ -136,6 +174,7 @@ def case_page(case: dict, records: list[dict], prev: dict | None, following: dic
 <p>{escape(case["invariant"]["statement"])}</p><p class="metric"><strong>Measure</strong> {escape(case["invariant"]["metric"])}</p></section>
 <section class="case-section" id="evidence"><p class="overline">02 / The result</p><h2>Compare the evidence</h2>
 <p class="section-intro">Both variants run against the same invariant. The values below come from the reproducible fixtures.</p>
+{observed_table(records)}
 <div class="proof-grid">{"".join(evidence_card(record) for record in records)}</div></section>
 <section class="case-section run-grid" id="run"><div><p class="overline">03 / The workflow</p><h2>Run it locally</h2>
 <p class="section-intro">Install Python 3.11+ and uv, then open a terminal in the project checkout.</p><ol class="steps">{workload}</ol></div>
@@ -154,6 +193,7 @@ uv run --locked bfa verify {ident}</code></pre>
 def build(output: Path) -> None:
     index = []
     results = {}
+    evidence_files = []
     for ident, case in catalog(ROOT).items():
         if case["status"] != "ready":
             continue
@@ -164,7 +204,12 @@ def build(output: Path) -> None:
             raise ValueError(f"{ident} has no valid broken/fixed proof")
         for record in records:
             validate(ROOT, "evidence", record)
-            write(output / "cases" / directory / f'{record["variant"]}.json', dump(record))
+            proof_path = f'cases/{directory}/{record["variant"]}.json'
+            write(output / proof_path, dump(record))
+            actual = (output / proof_path).read_bytes()
+            evidence_files.append({"path": proof_path, "case_id": ident, "variant": record["variant"],
+                                   "outcome": record["outcome"], "sha256": sha256(actual).hexdigest(),
+                                   "bytes": len(actual)})
         index.append({**case, "route": route})
         results[ident] = records
     if not index:
@@ -202,12 +247,14 @@ def build(output: Path) -> None:
 </div><p class="result-count" id="result-count" role="status">{len(index)} cases</p>
 <p class="no-results" id="no-results" hidden>No matching case. Try a broader search or another engine.</p>
 <ul class="catalog">{"".join(cards)}</ul>
-<a class="text-link index-link" href="case-index.json">Machine-readable catalog <span aria-hidden="true">↓</span></a></section>
+<a class="text-link index-link" href="case-index.json">Machine-readable catalog <span aria-hidden="true">↓</span></a>
+<a class="text-link index-link" href="evidence-index.json">Evidence file checksums <span aria-hidden="true">↓</span></a></section>
 <section class="shell"><div class="community"><div><p class="overline">Built in the open</p><h2>Help make the failures useful.</h2>
 <p>Run a lab, improve an explanation, or contribute a reproducible case. Start with a small change.</p></div>
 <div class="community-actions"><a class="button primary" href="{REPO}/blob/main/CONTRIBUTING.md">Contributing guide {ARROW}</a><a class="text-link" href="{REPO}/issues/7">Try the first contributor task {ARROW}</a><a class="text-link" href="{REPO}/blob/main/docs/SUPPORT.md">Support the project {ARROW}</a></div></div></section>
 """, home=True))
     write(output / "case-index.json", dump({"schema_version": 1, "cases": index}))
+    write(output / "evidence-index.json", dump({"schema_version": 1, "scope": "generated portable fixture observations; not signed provenance", "files": evidence_files}))
     (output / "assets").mkdir(parents=True, exist_ok=True)
     for name in ("atlas.css", "atlas.js", "atlas.svg"):
         # Retain stable aliases for cached pages from pre-fingerprint releases.

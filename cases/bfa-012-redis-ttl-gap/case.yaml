@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "id": "BFA-012",
+  "slug": "redis-ttl-gap",
+  "title": "Redis TTL command gap",
+  "summary": "A worker stops after writing a temporary key but before giving it an expiry.",
+  "status": "ready",
+  "engine": "simulation",
+  "invariant": {
+    "statement": "The temporary key is absent after its intended expiry, even if the writer stops.",
+    "metric": "Observed remaining and required companion assertions"
+  },
+  "workload": [
+    "Write one synthetic key with a five-tick lifetime.",
+    "Stop the writer after its first command, then advance the clock beyond expiry."
+  ],
+  "recipe": {
+    "fix": "Attach the TTL to SET in the same command.",
+    "regression": "Verify absence after the intended expiry, not merely command success.",
+    "tradeoff": "Creation and expiry become one write; callers must explicitly decide TTL when overwriting.",
+    "boundary": "Virtual Redis command semantics only; no real scheduling or Redis availability claim."
+  },
+  "references": [
+    {
+      "title": "Redis SET and expiration options",
+      "url": "https://redis.io/docs/latest/commands/set/"
+    }
+  ]
+}

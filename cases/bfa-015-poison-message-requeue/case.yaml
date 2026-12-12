@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "id": "BFA-015",
+  "slug": "poison-message-requeue",
+  "title": "Poison message requeue",
+  "summary": "Immediate retries of an invalid input can starve healthy work.",
+  "status": "ready",
+  "engine": "simulation",
+  "invariant": {
+    "statement": "Within two delivery slots, one bad message is isolated and one good message is processed.",
+    "metric": "Observed processed good and required companion assertions"
+  },
+  "workload": [
+    "Queue one invalid envelope before one healthy envelope.",
+    "Allow only two delivery slots against both policies."
+  ],
+  "recipe": {
+    "fix": "Classify permanent failures and route them to a quarantine rather than requeueing.",
+    "regression": "Assert the quarantine count, good output and empty remaining queue.",
+    "tradeoff": "Quarantine needs retention and a reviewed replay process.",
+    "boundary": "Virtual worker with two delivery slots; RabbitMQ dead-letter durability is not modeled."
+  },
+  "references": [
+    {
+      "title": "RabbitMQ dead-letter exchanges",
+      "url": "https://www.rabbitmq.com/docs/dlx"
+    }
+  ]
+}

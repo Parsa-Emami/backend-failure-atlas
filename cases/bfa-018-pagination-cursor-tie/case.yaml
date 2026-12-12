@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "id": "BFA-018",
+  "slug": "pagination-cursor-tie",
+  "title": "Pagination cursor ties",
+  "summary": "A timestamp-only cursor skips rows with the same timestamp as the previous page.",
+  "status": "ready",
+  "engine": "simulation",
+  "invariant": {
+    "statement": "Two pages visit all four fixture rows once in the documented order.",
+    "metric": "Observed rows seen and required companion assertions"
+  },
+  "workload": [
+    "Sort four rows by timestamp and a unique ID; give three the same timestamp.",
+    "Fetch two pages of size two using the first page's position."
+  ],
+  "recipe": {
+    "fix": "Seek strictly after the whole ordering key, including the unique tiebreaker.",
+    "regression": "Assert ordered sequence and distinct cardinality, not just equal counts.",
+    "tradeoff": "Requires a stable ordering, and caller still needs a snapshot or an explicit live-change policy.",
+    "boundary": "Portable deterministic model; optional companion uses real PostgreSQL without concurrent writers."
+  },
+  "references": [
+    {
+      "title": "PostgreSQL row constructor comparisons",
+      "url": "https://www.postgresql.org/docs/current/functions-comparisons.html"
+    }
+  ]
+}

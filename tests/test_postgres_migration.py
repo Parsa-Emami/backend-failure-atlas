@@ -44,8 +44,10 @@ def test_all_real_companions_repeatable(capsys):
     initial = json.loads(capsys.readouterr().out)
     assert main(args) == 0
     assert json.loads(capsys.readouterr().out) == initial
-    assert (len(initial), {item["engine"] for item in initial}) == (10, {"postgresql"})
+    assert (len(initial), {item["engine"] for item in initial}) == (12, {"postgresql"})
     observed = {(item["case_id"], item["variant"]): item["observed"] for item in initial}
+    assert observed["BFA-018", "broken"]["sequence"] == "1,2,4"
+    assert observed["BFA-018", "fixed"]["sequence"] == "1,2,3,4"
     assert observed["BFA-001", "fixed"]["first_scope_effects"] == 1
     assert observed["BFA-002", "fixed"]["final"] == 118
     assert observed["BFA-003", "fixed"]["reserved"] == 1

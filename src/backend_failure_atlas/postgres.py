@@ -8,6 +8,7 @@ from tempfile import TemporaryDirectory
 
 import psycopg
 
+from .expanded_labs import page_result
 from .labs import LABS
 
 LOCK_BUDGET_MS = 100
@@ -201,7 +202,30 @@ def deadlock_invariant(observed: dict) -> bool:
     return LABS["BFA-006"][1](observed) and observed["deadlocks"] == 0 and observed["row_effects"] == 4
 
 
+def pagination_cursor(fixed: bool, connect: dict) -> dict:
+    """One fixed snapshot and two real PostgreSQL keyset queries."""
+    with psycopg.connect(**connect, autocommit=True) as db:
+        db.execute("CREATE TEMP TABLE bfa_page (created_tick int NOT NULL, id int PRIMARY KEY)")
+        db.execute("INSERT INTO bfa_page VALUES (100,1), (100,2), (100,3), (101,4)")
+        first = db.execute("SELECT created_tick,id FROM bfa_page ORDER BY created_tick,id LIMIT 2").fetchall()
+        if fixed:
+            second = db.execute(
+                "SELECT created_tick,id FROM bfa_page WHERE (created_tick,id) > (%s,%s) "
+                "ORDER BY created_tick,id LIMIT 2", first[-1],
+            ).fetchall()
+        else:
+            second = db.execute(
+                "SELECT created_tick,id FROM bfa_page WHERE created_tick > %s "
+                "ORDER BY created_tick,id LIMIT 2", (first[-1][0],),
+            ).fetchall()
+        expected_count, = db.execute("SELECT count(*) FROM bfa_page").fetchone()
+        return page_result(first, second, expected_count)
+
+
 POSTGRES_CASES = {
+    "BFA-018": (pagination_cursor, LABS["BFA-018"][1], {
+        "rows_seen": 3, "unique_rows": 3, "expected_rows": 4, "sequence": "1,2,4",
+    }),
     "BFA-001": (payment, LABS["BFA-001"][1], {
         "first_scope_effects": 3, "other_scope_effects": 1,
         "replay": "committed", "payload_mismatch": "committed",

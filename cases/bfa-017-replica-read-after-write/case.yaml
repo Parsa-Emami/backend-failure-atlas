@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "id": "BFA-017",
+  "slug": "replica-read-after-write",
+  "title": "Replica read after write",
+  "summary": "A causal reader sees a stale committed revision on a delayed replica.",
+  "status": "ready",
+  "engine": "simulation",
+  "invariant": {
+    "statement": "The writer sees at least its own committed revision without changing unrelated reads.",
+    "metric": "Observed writer reads and required companion assertions"
+  },
+  "workload": [
+    "Commit revision 2 on the primary while the replica still has revision 1.",
+    "Read with the commit token, then read without a token as another reader."
+  ],
+  "recipe": {
+    "fix": "Use a commit watermark and route causal reads to the primary until a replica can serve them.",
+    "regression": "Assert writer sees revision 2 and unrelated reads may still use revision 1.",
+    "tradeoff": "Fallback increases primary load; real replication tokens aren't application revision counters.",
+    "boundary": "In-process lag model, not a real replica or failover guarantee."
+  },
+  "references": [
+    {
+      "title": "PostgreSQL warm standby and replication",
+      "url": "https://www.postgresql.org/docs/current/warm-standby.html"
+    }
+  ]
+}

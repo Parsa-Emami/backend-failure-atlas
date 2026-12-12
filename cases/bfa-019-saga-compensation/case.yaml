@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "id": "BFA-019",
+  "slug": "saga-compensation",
+  "title": "Saga compensation",
+  "summary": "A reservation remains consumed after a later payment step fails.",
+  "status": "ready",
+  "engine": "simulation",
+  "invariant": {
+    "statement": "Stock returns to its initial amount, no order is accepted, and compensation is recorded once.",
+    "metric": "Observed available and required companion assertions"
+  },
+  "workload": [
+    "Reserve one of two units and fail the later payment step.",
+    "Run recovery twice for the same failed order."
+  ],
+  "recipe": {
+    "fix": "Record and apply a named idempotent compensation step.",
+    "regression": "Assert restored inventory, no accepted order and exactly one compensating effect.",
+    "tradeoff": "Compensation is domain-specific and is not instantaneous atomic rollback.",
+    "boundary": "Virtual inventory and payment states; no external payment, retry or cash movement."
+  },
+  "references": [
+    {
+      "title": "Microsoft compensating transaction pattern",
+      "url": "https://learn.microsoft.com/en-us/azure/architecture/patterns/compensating-transaction"
+    }
+  ]
+}

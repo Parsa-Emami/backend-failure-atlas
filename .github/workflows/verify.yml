@@ -85,13 +85,16 @@ jobs:
           if command -v redis-server >/dev/null && command -v redis-cli >/dev/null; then
             redis_bin="$(dirname "$(command -v redis-server)")"
           else
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends redis-tools libjemalloc2 liblzf1
             work="$(mktemp -d)"
             (
               cd "$work"
-              apt-get download redis-server redis-tools
-              for file in ./*.deb; do dpkg-deb -x "$file" unpacked; done
+              apt-get download redis-server
+              dpkg-deb -x ./*.deb unpacked
             )
             redis_bin="$work/unpacked/usr/bin"
+            ln -s "$(command -v redis-cli)" "$redis_bin/redis-cli"
           fi
           "$redis_bin/redis-server" --version
           test -x "$redis_bin/redis-cli"

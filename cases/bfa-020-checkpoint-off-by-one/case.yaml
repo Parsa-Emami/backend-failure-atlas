@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "id": "BFA-020",
+  "slug": "checkpoint-off-by-one",
+  "title": "Checkpoint resume gap",
+  "summary": "A consumer resumes one record too late by treating the last committed offset as the next offset.",
+  "status": "ready",
+  "engine": "simulation",
+  "invariant": {
+    "statement": "After restart, committed offsets 1 through 3 appear once and in order.",
+    "metric": "Observed committed and required companion assertions"
+  },
+  "workload": [
+    "Record the last committed offset after writing record 1.",
+    "Restart and recover records 2 and 3 from the same source."
+  ],
+  "recipe": {
+    "fix": "Name checkpoint semantics explicitly and read offsets strictly greater than the last committed one.",
+    "regression": "Check the exact output sequence and uniqueness across recovery.",
+    "tradeoff": "Offsets and effects must share a reliable commit boundary in real deployments.",
+    "boundary": "Virtual offsets and committed outputs; not a Kafka or distributed durability test."
+  },
+  "references": [
+    {
+      "title": "Apache Kafka consumer position and committed position",
+      "url": "https://kafka.apache.org/documentation/"
+    }
+  ]
+}

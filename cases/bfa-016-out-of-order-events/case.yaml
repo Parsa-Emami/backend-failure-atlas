@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "id": "BFA-016",
+  "slug": "out-of-order-events",
+  "title": "Out-of-order state events",
+  "summary": "A delayed earlier snapshot regresses an already advanced projection.",
+  "status": "ready",
+  "engine": "simulation",
+  "invariant": {
+    "statement": "The stored projection retains revision 2 and ignores revision 1.",
+    "metric": "Observed revision and required companion assertions"
+  },
+  "workload": [
+    "Deliver full order snapshot revision 2 to an empty projection.",
+    "Deliver the older full snapshot revision 1 afterward."
+  ],
+  "recipe": {
+    "fix": "Apply a newer complete snapshot only when its revision exceeds the stored revision.",
+    "regression": "Assert that revision and status agree and only one update is applied.",
+    "tradeoff": "Full-state monotonic updates do not reconstruct missing deltas.",
+    "boundary": "Offline absolute-state projection, not ordering guarantees across real brokers."
+  },
+  "references": [
+    {
+      "title": "RabbitMQ queues and message ordering",
+      "url": "https://www.rabbitmq.com/docs/queues"
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "id": "BFA-014",
+  "slug": "early-message-ack",
+  "title": "Early message acknowledgement",
+  "summary": "A consumer acknowledges before durable work and crashes in the gap.",
+  "status": "ready",
+  "engine": "simulation",
+  "invariant": {
+    "statement": "One effect is committed after reconnect and the message is no longer pending.",
+    "metric": "Observed effects and required companion assertions"
+  },
+  "workload": [
+    "Deliver one synthetic message and crash before the business commit.",
+    "Reconnect, process any redelivery, and settle the resulting delivery."
+  ],
+  "recipe": {
+    "fix": "Acknowledge only after the durable work completes.",
+    "regression": "Assert the same synthetic crash/reconnect results in a redelivery and one effect.",
+    "tradeoff": "Later acknowledgement admits duplicates if the crash is after commit; use idempotent processing.",
+    "boundary": "Offline acknowledgement model; no real broker, crash timing or exactly-once claim."
+  },
+  "references": [
+    {
+      "title": "RabbitMQ consumer acknowledgements",
+      "url": "https://www.rabbitmq.com/docs/confirms"
+    }
+  ]
+}

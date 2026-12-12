@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "id": "BFA-011",
+  "slug": "cache-stampede",
+  "title": "Cache stampede",
+  "summary": "Six synchronous misses schedule redundant origin loads.",
+  "status": "ready",
+  "engine": "simulation",
+  "invariant": {
+    "statement": "One origin load serves every reader the same correct revision.",
+    "metric": "Observed origin loads and required companion assertions"
+  },
+  "workload": [
+    "Observe a miss in six reads before any fill completes.",
+    "Complete the origin fill and serve each waiting read."
+  ],
+  "recipe": {
+    "fix": "Coalesce misses per key into one in-flight load.",
+    "regression": "Check all six callers are served revision 7 while origin work falls to one.",
+    "tradeoff": "Coalescing shares failures and requires bounded waiter lifetime.",
+    "boundary": "In-process cache model; no Redis or network service."
+  },
+  "references": [
+    {
+      "title": "Microsoft cache-aside pattern",
+      "url": "https://learn.microsoft.com/en-us/azure/architecture/patterns/cache-aside"
+    }
+  ]
+}

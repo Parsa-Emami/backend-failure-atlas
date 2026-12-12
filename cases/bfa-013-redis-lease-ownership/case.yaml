@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "id": "BFA-013",
+  "slug": "redis-lease-ownership",
+  "title": "Redis lease ownership",
+  "summary": "An expired owner's delayed cleanup clears the successor's lease.",
+  "status": "ready",
+  "engine": "simulation",
+  "invariant": {
+    "statement": "The current owner remains exclusive after a former owner's delayed cleanup.",
+    "metric": "Observed second holder preserved and required companion assertions"
+  },
+  "workload": [
+    "Acquire as A; let A's lease expire.",
+    "Acquire as B, apply A's delayed release, then attempt a third acquisition."
+  ],
+  "recipe": {
+    "fix": "Compare ownership and delete atomically only for the matching token.",
+    "regression": "Assert that B still owns the lease and the third acquisition is rejected.",
+    "tradeoff": "Ownership cleanup alone does not fence stale writes or survive arbitrary infrastructure failures.",
+    "boundary": "Virtual single-primary lease state only, not a distributed-lock recipe guarantee."
+  },
+  "references": [
+    {
+      "title": "Redis lock safety and owner tokens",
+      "url": "https://redis.io/docs/latest/develop/clients/patterns/distributed-locks/"
+    }
+  ]
+}

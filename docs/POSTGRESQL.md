@@ -17,6 +17,10 @@ Both paths begin with an expanded schema and compatible writers. In the broken p
 The proof covers one deterministic foreground write and one expansion/backfill pattern. It does not cover every DDL lock, production data volume, online index build, or availability under arbitrary scheduling. See [PostgreSQL table locks](https://www.postgresql.org/docs/current/explicit-locking.html#LOCKING-TABLES) and [lock_timeout](https://www.postgresql.org/docs/current/runtime-config-client.html#GUC-LOCK-TIMEOUT).
 
 
+## Pagination cursor ties (BFA-018)
+
+This pair runs two keyset queries over the same four immutable rows. Three rows share a timestamp. The first page is sorted by timestamp and a unique ID; the broken second query seeks only by timestamp and misses ID 3. The fixed query seeks with a row comparison against the complete ordering key. The portable and real PostgreSQL cases share the same exact-sequence invariant. No concurrent writes, replication behavior, or index performance claim is made.
+
 ## Boundaries
 
-The companion checks cover duplicate committed effects, lost updates, overselling, migration locks, and circular waits. The remaining cases use deliberately simpler engines; they make no PostgreSQL, network broker, or production-latency claim. PostgreSQL error states such as `55P03` and `40P01` are specific observations; unrelated setup, connection, and statement errors are not evidence for those cases.
+The companion checks cover duplicate committed effects, lost updates, overselling, migration locks, circular waits, and timestamp-tied keyset pagination. The remaining cases use deliberately simpler engines; they make no PostgreSQL, network broker, or production-latency claim. PostgreSQL error states such as `55P03` and `40P01` are specific observations; unrelated setup, connection, and statement errors are not evidence for those cases.

@@ -69,6 +69,9 @@ def main(argv: list[str] | None = None) -> int:
     pg_verify = sub.add_parser("postgres-verify", help="verify database companions in a disposable PostgreSQL cluster")
     pg_verify.add_argument("case_id", type=str.upper, nargs="?")
     pg_verify.add_argument("--pg-bin", type=Path, required=True)
+    redis_verify = sub.add_parser("redis-verify", help="verify companions in disposable Redis with no TCP")
+    redis_verify.add_argument("case_id", type=str.upper, nargs="?")
+    redis_verify.add_argument("--redis-bin", type=Path, required=True)
     args = parser.parse_args(argv)
     try:
         cases = catalog(args.root)
@@ -93,6 +96,25 @@ def main(argv: list[str] | None = None) -> int:
                 return 20
             except Exception as exc:
                 print(f"test_failure: PostgreSQL fixture: {type(exc).__name__}: {exc}", file=sys.stderr)
+                return 30
+            for item in records:
+                validate(args.root, "evidence", item)
+            print(json.dumps(records, indent=2, sort_keys=True))
+            return 0 if [item["outcome"] for item in records] == [
+                "invariant_violation", "invariant_holds"
+            ] * len(selected) else 30
+        if args.command == "redis-verify":
+            from . import redis
+            if args.case_id is not None and args.case_id not in redis.REDIS_CASES:
+                parser.error(f"case {args.case_id} has no Redis companion")
+            selected = (args.case_id,) if args.case_id else tuple(redis.REDIS_CASES)
+            try:
+                records = redis.verify(args.redis_bin, selected)
+            except (OSError, subprocess.SubprocessError) as exc:
+                print(f"infra_failure: Redis fixture: {type(exc).__name__}: {exc}", file=sys.stderr)
+                return 20
+            except (ValueError, redis.RedisProtocolError) as exc:
+                print(f"test_failure: Redis fixture: {type(exc).__name__}: {exc}", file=sys.stderr)
                 return 30
             for item in records:
                 validate(args.root, "evidence", item)

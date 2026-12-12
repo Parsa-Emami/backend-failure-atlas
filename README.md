@@ -14,7 +14,7 @@
 
 A payment response is lost and the client retries. The broken model records **three** effects for one scoped key; the fixed model records **one**, replays the original intent, rejects changed payloads and permits independent keys across tenants. Both variants must pass through the same predicate so the comparison tests a behavior rather than a code path.
 
-- Ten runnable cases with deterministic schedules and paired broken/fixed evidence.
+- Twenty runnable cases with deterministic schedules and paired broken/fixed evidence.
 - Versioned case and evidence schemas; export JSON observations for review or regression checks.
 - A static case catalog that works without JavaScript. Optional PostgreSQL companions prove selected database behaviors separately.
 
@@ -61,6 +61,16 @@ Export a fresh record: `uv run --locked bfa run BFA-001 fixed --evidence result.
 | [BFA-008 Transactional outbox](cases/bfa-008-transactional-outbox/case.yaml) | A crash between operations no longer loses durable publish intent |
 | [BFA-009 Connection pool exhaustion](cases/bfa-009-connection-pool-exhaustion/case.yaml) | Maximum virtual wait for admitted work: **12 ms → 4 ms**, with explicit rejections |
 | [BFA-010 Stale cache invalidation](cases/bfa-010-stale-cache-invalidation/case.yaml) | Post-invalidation read revision: **1 → 2** |
+| [BFA-011 Cache stampede](cases/bfa-011-cache-stampede/case.yaml) | Concurrent origin loads: **6 → 1**, all reads served |
+| [BFA-012 Redis TTL command gap](cases/bfa-012-redis-ttl-gap/case.yaml) | Temporary keys left after virtual expiry: **1 → 0** |
+| [BFA-013 Redis lease ownership](cases/bfa-013-redis-lease-ownership/case.yaml) | Successor lease: **deleted → preserved** |
+| [BFA-014 Early message acknowledgement](cases/bfa-014-early-message-ack/case.yaml) | Effects after crash/reconnect: **0 → 1** |
+| [BFA-015 Poison message requeue](cases/bfa-015-poison-message-requeue/case.yaml) | Healthy work processed in two delivery slots: **0 → 1** |
+| [BFA-016 Out-of-order state events](cases/bfa-016-out-of-order-events/case.yaml) | Projection revision after old snapshot: **1 → 2** |
+| [BFA-017 Replica read after write](cases/bfa-017-replica-read-after-write/case.yaml) | Writer's read revision: **1 → 2**; unrelated reads stay at 1 |
+| [BFA-018 Pagination cursor ties](cases/bfa-018-pagination-cursor-tie/case.yaml) | Rows seen across two pages: **3 → 4** |
+| [BFA-019 Saga compensation](cases/bfa-019-saga-compensation/case.yaml) | Inventory recovered after failed payment: **1 → 2** |
+| [BFA-020 Checkpoint resume gap](cases/bfa-020-checkpoint-off-by-one/case.yaml) | Durable sequence after restart: **ac → abc** |
 
 ## Architecture and stack
 
@@ -88,11 +98,11 @@ uv run --locked bfa verify
 uv run --locked python scripts/build_site.py
 ```
 
-[CI workflow](.github/workflows/verify.yml) runs portable tests on Linux, Windows and macOS and checks separate [PostgreSQL fixtures](docs/POSTGRESQL.md). The builder refuses to publish evidence if a broken variant does not violate or a fixed variant does not hold. The table above reports reproducible fixture measurements, not production throughput, cross-engine equivalence, or exactly-once external delivery. For example, BFA-009's wait values use virtual time.
+[CI workflow](.github/workflows/verify.yml) runs portable tests on Linux, Windows and macOS and checks separate [PostgreSQL fixtures](docs/POSTGRESQL.md). Separate [Redis companions](docs/REDIS.md) verify TTL and lease-owner command behavior; the message-broker schedules remain offline simulations. The builder refuses to publish evidence if a broken variant does not violate or a fixed variant does not hold. The table above reports reproducible fixture measurements, not production throughput, cross-engine equivalence, or exactly-once external delivery. For example, BFA-009's wait values use virtual time.
 
 ## Scope, maintenance and contribution
 
 - **Safety:** local, synthetic data only. Do not treat the examples as audited production code, point adaptations at live systems, or post private logs. [Security policy and private reporting](SECURITY.md)
-- **Limitations:** the CLI expects a checkout with its catalog and schemas. Real PostgreSQL checks cover only the named companions, not all ten cases. First-run reviewer acceptance is separate from CI; the [v0.1.0 gates](docs/ROADMAP.md#30--60--90-checkpoints) still apply.
+- **Limitations:** the CLI expects a checkout with its catalog and schemas. Real PostgreSQL checks cover only the named companions, not all twenty cases. First-run reviewer acceptance is separate from CI; the [v0.1.0 gates](docs/ROADMAP.md#30--60--90-checkpoints) still apply.
 - **Help improve it:** report the first attempted setup, successful or blocked, on [Issue #7](https://github.com/Parsa-Emami/backend-failure-atlas/issues/7). [Contributor guide](CONTRIBUTING.md) · [Starter docs task](https://github.com/Parsa-Emami/backend-failure-atlas/issues/10) · [Discussion](https://github.com/Parsa-Emami/backend-failure-atlas/discussions/9) · [Support](docs/SUPPORT.md)
 - **Maintainer:** [Parsa Emami](https://github.com/Parsa-Emami). **License:** [Apache-2.0](LICENSE).

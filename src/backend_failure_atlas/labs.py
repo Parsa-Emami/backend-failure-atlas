@@ -7,6 +7,7 @@ from random import Random
 import sqlite3
 
 from .cache_model import cache_freshness_holds, stale_cache_invalidation
+from .expanded_labs import ADDITIONAL_LABS
 from .reliability import connection_pool, message_delivery, ordered_locks, outbox
 
 
@@ -161,7 +162,7 @@ ENGINE = {"BFA-001": "sqlite", "BFA-002": "sqlite", "BFA-003": "sqlite",
           "BFA-004": "simulation", "BFA-005": "sqlite", "BFA-006": "simulation",
           "BFA-007": "sqlite", "BFA-008": "sqlite", "BFA-009": "simulation", "BFA-010": "simulation"}
 
-POSTGRES_COMPANIONS = frozenset({"BFA-001", "BFA-002", "BFA-003", "BFA-005", "BFA-006"})
+POSTGRES_COMPANIONS = frozenset({"BFA-001", "BFA-002", "BFA-003", "BFA-005", "BFA-006", "BFA-018"})
 
 # The same invariant predicates run against both variants.
 LABS = {
@@ -183,3 +184,6 @@ LABS = {
                 and o["started"] >= 2 and o["max_queue_wait_ms"] < o["admission_deadline_ms"]),
     "BFA-010": (stale_cache_invalidation, cache_freshness_holds),
 }
+
+ENGINE.update(dict.fromkeys(ADDITIONAL_LABS, "simulation"))
+LABS.update(ADDITIONAL_LABS)

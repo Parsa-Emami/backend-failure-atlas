@@ -86,6 +86,7 @@ Python runs the fixtures; SQLite and in-process virtual schedules keep the defau
 
 ## Field guides and evidence explorer
 
+- [Engineering case study: Designing a transactional outbox that survives a missed send](docs/case-studies/TRANSACTIONAL_OUTBOX.md)
 - [Idempotency: count business effects](docs/guides/IDEMPOTENCY.md)
 - [Distributed transactions: separate commit from delivery](docs/guides/DISTRIBUTED_TRANSACTIONS.md)
 - [Compare observations in the browser](https://parsa-emami.github.io/backend-failure-atlas/cases/bfa-001-duplicate-payment/index.html#evidence). The viewer displays generated evidence; it doesn't execute the lab.

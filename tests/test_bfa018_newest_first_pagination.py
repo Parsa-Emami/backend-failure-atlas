@@ -2,15 +2,14 @@
 
 Not a concurrent-writer or production guarantee. The published BFA-018 simulation
 and PostgreSQL evidence are unchanged.
-
 """
 
 import sqlite3
 from contextlib import closing
 
 from backend_failure_atlas.sqlite_pagination import (
+    broken_fetch_page_timestamp_only,
     fetch_page,
-    fetch_page_timestamp_only,
 )
 
 ROWS = [(100, 1), (100, 2), (100, 3), (101, 4), (99, 5), (99, 6)]
@@ -38,7 +37,7 @@ def _pages(fetch):
 
 
 def test_timestamp_only_cursor_skips_tied_rows():
-    pages = _pages(fetch_page_timestamp_only)
+    pages = _pages(broken_fetch_page_timestamp_only)
     assert pages == [[4, 3], [6, 5], []]  # ids 2 and 1 are skipped
     assert [i for page in pages for i in page] == [4, 3, 6, 5]
 

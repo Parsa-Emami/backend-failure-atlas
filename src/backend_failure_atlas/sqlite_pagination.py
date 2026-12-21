@@ -19,7 +19,7 @@ def fetch_page(db: Connection, cursor: Cursor | None, size: int) -> list[Row]:
     return db.execute(sql, (created_at, created_at, last_id, size)).fetchall()
 
 
-def fetch_page_timestamp_only(
+def broken_fetch_page_timestamp_only(
     db: Connection, cursor: Cursor | None, size: int
 ) -> list[Row]:
     """Known-broken comparison: rows tied with the cursor timestamp are lost."""

@@ -1,7 +1,7 @@
 """Opt-in database proofs on a disposable PostgreSQL Unix socket."""
 from __future__ import annotations
 
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
@@ -82,6 +82,80 @@ def check(record: dict) -> bool:
     return (record["foreground_write_served"] is True and record["unbackfilled_rows"] == 0
             and record["normalization_errors"] == 0 and record["total_rows"] == 4)
 
+
+
+BACKFILL_ROWS = 257
+BATCH_SIZE = 32
+BATCHES = (BACKFILL_ROWS + BATCH_SIZE - 1) // BATCH_SIZE
+ARRIVALS = {"first": 1, "middle": (BATCHES + 1) // 2, "last": BATCHES}
+
+
+def _migration_window(fixed: bool, connect: dict, arrival: str) -> dict:
+    """Pause inside a known batch, then observe a separate writer and a post-commit control."""
+    target = ARRIVALS[arrival]
+    with two_sessions(connect) as (ddl, live):
+        ddl.execute("DROP TABLE IF EXISTS bfa_windows")
+        ddl.execute("CREATE TABLE bfa_windows (id integer PRIMARY KEY, payload text NOT NULL, normalized text)")
+        ddl.execute("INSERT INTO bfa_windows SELECT i, 'row-' || i, NULL "
+                    "FROM generate_series(1, %s::integer) AS s(i)", (BACKFILL_ROWS,))
+        live.execute(f"SET lock_timeout = '{LOCK_BUDGET_MS}ms'")
+        updated = 0
+        # Keep the unsafe lock for the full backfill. The fixed path commits each range.
+        with (nullcontext() if fixed else ddl.transaction()):
+            if not fixed:
+                ddl.execute("LOCK TABLE bfa_windows IN ACCESS EXCLUSIVE MODE")
+            for batch in range(1, BATCHES + 1):
+                with (ddl.transaction() if fixed else nullcontext()):
+                    updated += ddl.execute(
+                        "UPDATE bfa_windows SET normalized=upper(payload) WHERE id BETWEEN %s AND %s",
+                        ((batch - 1) * BATCH_SIZE + 1, min(batch * BATCH_SIZE, BACKFILL_ROWS)),
+                    ).rowcount
+                    if batch == target:
+                        try:
+                            live.execute("INSERT INTO bfa_windows VALUES (0, 'foreground', 'FOREGROUND')")
+                            state = "ok"
+                        except psycopg.errors.LockNotAvailable as exc:
+                            state = exc.sqlstate
+        # A healthy second writer must still work after either transaction ends.
+        live.execute("INSERT INTO bfa_windows VALUES (-1, 'control', 'CONTROL')")
+        rows, foreground, control, errors = ddl.execute(
+            "SELECT count(*), count(*) FILTER (WHERE id=0 AND payload='foreground'), "
+            "count(*) FILTER (WHERE id=-1 AND payload='control'), "
+            "count(*) FILTER (WHERE normalized IS DISTINCT FROM upper(payload)) FROM bfa_windows"
+        ).fetchone()
+        return {"arrival": arrival, "batch": target, "batches": BATCHES, "updated": updated,
+                "server_version_num": ddl.info.server_version, "lock_budget_ms": LOCK_BUDGET_MS,
+                "foreground_sqlstate": state, "foreground_rows": foreground, "control_rows": control,
+                "normalization_errors": errors, "total_rows": rows}
+
+
+def window_outcome(observed: dict, arrival: str, fixed: bool) -> str:
+    """Both variants must first prove the complete workload and control observation."""
+    if (observed["arrival"] != arrival or observed["batch"] != ARRIVALS[arrival]
+            or observed["batches"] != BATCHES or observed["updated"] != BACKFILL_ROWS
+            or observed["lock_budget_ms"] != LOCK_BUDGET_MS or observed["control_rows"] != 1
+            or observed["normalization_errors"] != 0 or observed["server_version_num"] <= 0):
+        return "test_failure"
+    result = (observed["foreground_sqlstate"], observed["foreground_rows"], observed["total_rows"])
+    if result == ("ok", 1, BACKFILL_ROWS + 2):
+        return "invariant_holds" if fixed else "test_failure"
+    if result == ("55P03", 0, BACKFILL_ROWS + 1) and not fixed:
+        return "invariant_violation"
+    return "test_failure"
+
+
+def migration_matrix(pg_bin: Path) -> list[dict]:
+    results = []
+    with cluster(pg_bin) as connection:
+        for arrival in ARRIVALS:
+            for fixed in (False, True):
+                observed = _migration_window(fixed, connection, arrival)
+                outcome = window_outcome(observed, arrival, fixed)
+                results.append({"schema_version": 1, "case_id": "BFA-005", "engine": "postgresql",
+                                "variant": "fixed" if fixed else "broken", "outcome": outcome,
+                                "observed": observed,
+                                "diagnostic": "UnexpectedMigrationWindow" if outcome == "test_failure" else None})
+    return results
 
 
 def payment(fixed: bool, connect: dict) -> dict:

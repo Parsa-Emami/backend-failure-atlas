@@ -27,7 +27,7 @@ A date is a checkpoint, not permission to publish. “Built” means implemented
 ## Backlog beyond the preview
 
 1. **P0:** Collect clean Windows/macOS/Linux reports from people who did not build the project; store sanitized evidence in issues with permission.
-2. **P0:** Extend the PostgreSQL migration fixture with additional arrival schedules, a longer backfill and version coverage. Treat different database modes and SQLSTATEs as separate observed evidence.
+2. **P0:** Verify the [BFA-005 arrival matrix](POSTGRESQL.md#three-migration-arrival-windows) on each supported major. The opt-in fixture covers first, middle and last arrivals over 257 rows. Treat different database modes and SQLSTATEs as separate observed evidence.
 3. **P1:** Turn useful report feedback into onboarding fixes and validate case recipes with external educators and maintainers. Run a measured accessibility review and asset inventory before a release candidate.
 4. **P1:** Expand deterministic fixtures only when they add an observable, transferable lesson. The cache model is limited to freshness of one synthetic data item and neither runs Redis nor models an authorization flaw.
 5. **P2:** Add translations only with maintainers and validate links under forks. Keep one authoritative catalog.

@@ -44,6 +44,12 @@ jobs:
 
   postgres:
     runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        major: [16, 17]
+    env:
+      BFA_PG_MAJOR: ${{ matrix.major }}
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -56,11 +62,11 @@ jobs:
       - name: Ensure PostgreSQL server tools are installed
         run: |
           set -euo pipefail
-          if ! command -v pg_config || ! test -x "$(pg_config --bindir)/initdb"; then
+          pg_bin="/usr/lib/postgresql/$BFA_PG_MAJOR/bin"
+          if ! test -x "$pg_bin/initdb"; then
             sudo apt-get update
-            sudo apt-get install -y postgresql
+            sudo apt-get install -y --no-install-recommends "postgresql-$BFA_PG_MAJOR"
           fi
-          pg_bin="$(pg_config --bindir)"
           test -x "$pg_bin/initdb"
           "$pg_bin/postgres" --version
           echo "BFA_PG_BIN=$pg_bin" >> "$GITHUB_ENV"

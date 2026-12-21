@@ -68,7 +68,7 @@ Export a fresh record: `uv run --locked bfa run BFA-001 fixed --evidence result.
 | [BFA-015 Poison message requeue](cases/bfa-015-poison-message-requeue/case.yaml) | Healthy work processed in two delivery slots: **0 → 1** |
 | [BFA-016 Out-of-order state events](cases/bfa-016-out-of-order-events/case.yaml) | Projection revision after old snapshot: **1 → 2** |
 | [BFA-017 Replica read after write](cases/bfa-017-replica-read-after-write/case.yaml) | Writer's read revision: **1 → 2**; unrelated reads stay at 1 |
-| [BFA-018 Pagination cursor ties](cases/bfa-018-pagination-cursor-tie/case.yaml) | Rows seen across two pages: **3 → 4** |
+| [BFA-018 Pagination cursor ties](cases/bfa-018-pagination-cursor-tie/case.yaml) | Rows seen across two pages: **3 → 4** · [Newest-first SQLite companion](cases/bfa-018-pagination-cursor-tie/SQLITE-NEWEST-FIRST.md) |
 | [BFA-019 Saga compensation](cases/bfa-019-saga-compensation/case.yaml) | Inventory recovered after failed payment: **1 → 2** |
 | [BFA-020 Checkpoint resume gap](cases/bfa-020-checkpoint-off-by-one/case.yaml) | Durable sequence after restart: **ac → abc** |
 

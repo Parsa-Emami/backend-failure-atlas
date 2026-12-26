@@ -68,4 +68,4 @@ fixed_code=$?
 uv run --locked python scripts/first_run_report.py --broken first-broken.json --broken-exit "$broken_code" --fixed first-fixed.json --fixed-exit "$fixed_code"
 ```
 
-The formatter only reads local files and prints the two checked lines. Complete the rest of the template yourself. Do not commit the files. If setup or a command fails, keep the original observation and use the blocker fields instead. The formatter cannot prove who ran the commands or where the files came from.
+The formatter only reads local files and prints the two checked lines. Each file must contain at most 16 KiB of UTF-8 JSON with unique field names and an explicit null `diagnostic`. If either file fails the checks, the formatter omits both lines. Complete the rest of the template yourself. Do not commit the files. If setup or a command fails, keep the original observation and use the blocker fields instead. The formatter cannot prove who ran the commands or where the files came from.

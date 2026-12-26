@@ -3,6 +3,7 @@ from html.parser import HTMLParser
 import json
 from pathlib import Path
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -131,3 +132,42 @@ def test_workflow_pins_and_privilege_boundaries():
         for step in job["steps"]:
             if "uses" in step:
                 assert re.search(r"@[0-9a-f]{40}$",step["uses"])
+
+
+def test_contributing_example_uses_a_free_id(tmp_path):
+    script = tmp_path / "scripts/new_case.py"
+    script.parent.mkdir()
+    shutil.copy(ROOT / "scripts/new_case.py", script)
+    cases = tmp_path / "cases"
+    shutil.copytree(ROOT / "cases", cases)
+    before = {path.name for path in cases.iterdir()}
+    guide = (ROOT / "CONTRIBUTING.md").read_text(encoding="utf-8")
+    example = next(line for line in guide.splitlines() if line.startswith("uv run --locked python scripts/new_case.py "))
+    command = [sys.executable, str(script), *shlex.split(example)[5:]]
+    result = subprocess.run(command, capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    draft = tmp_path / result.stdout.strip()
+    assert draft.parent == cases and draft.name not in before
+    record = json.loads((draft / "case.yaml").read_text(encoding="utf-8"))
+    assert record["status"] == "draft"
+    assert record["id"] not in catalog(ROOT)
+    shutil.copytree(ROOT / "schemas", tmp_path / "schemas")
+    assert catalog(tmp_path)[record["id"]] == record
+
+
+def test_auto_skips_reserved_paths_and_stops_at_capacity(tmp_path):
+    script = tmp_path / "scripts/new_case.py"
+    script.parent.mkdir()
+    shutil.copy(ROOT / "scripts/new_case.py", script)
+    cases = tmp_path / "cases"
+    shutil.copytree(ROOT / "cases/_template", cases / "_template")
+    for number in range(1, 1000):
+        if number != 42:
+            (cases / f"bfa-{number:03d}-reserved").touch()
+    command = [sys.executable, str(script), "auto", "example", "Example"]
+    first = subprocess.run(command, capture_output=True, text=True)
+    assert first.returncode == 0, first.stderr
+    assert Path(first.stdout.strip()) == Path("cases/bfa-042-example")
+    again = subprocess.run(command, capture_output=True, text=True)
+    assert again.returncode == 2
+    assert "No unused case ID" in again.stderr

@@ -4,7 +4,7 @@
 
 [Try duplicate payments in your browser](https://parsa-emami.github.io/backend-failure-atlas/cases/bfa-001-duplicate-payment/index.html) · [Browse all labs](https://parsa-emami.github.io/backend-failure-atlas/) · [Run locally](#verify-the-first-failure)
 
-**Status: public development preview, not a stable or tagged release.** The browser shows pre-generated evidence; run the lab locally for a fresh result. [Release gates](docs/ROADMAP.md) · [Independent first-run review](docs/FIRST-RUN-REVIEW.md)
+**Status: public development preview, not a stable or tagged release.** The browser shows pre-generated evidence; run the lab locally for a fresh result. [Release gates](docs/ROADMAP.md) · [Independent first-run review](docs/FIRST-RUN-REVIEW.md) · [Format local results](docs/FIRST-RUN-REVIEW.md#optional-local-formatter)
 
 [![Backend Failure Atlas duplicate-payment case: 3 ledger entries broken, 1 fixed](docs/images/duplicate-payment-preview.webp)](https://parsa-emami.github.io/backend-failure-atlas/cases/bfa-001-duplicate-payment/index.html)
 

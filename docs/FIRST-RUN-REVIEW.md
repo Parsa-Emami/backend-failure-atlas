@@ -41,3 +41,31 @@ Post only synthetic observations and sanitized errors. Remove usernames, absolut
 - Link each qualifying report in Issue #7 after checking the revision, OS/shell, independence, and both result triples. Keep blocked or incomplete reports visible as onboarding findings, not passes. For a material setup change, repeat on the candidate revision or document why the earlier evidence still applies.
 - First-lab acceptance needs at least three matching independent reports, with native Windows and native macOS represented. If more than one third of the first-run cohort cannot reproduce unaided, fix onboarding and repeat the check. Leave the issue open while collecting missing evidence.
 - This is only the first-lab gate. The remaining [release gates](ROADMAP.md) still apply; collecting reports does not create a tag or release.
+
+## Optional local formatter
+
+Use this on a fresh checkout if you want to avoid retyping the two JSON observations. Keep the same setup and timer as above. Use the commands below **in place of** the two first-run commands. Save the exit codes immediately and stop the timer at the first matching broken result or blocker. The filenames below should be unused. A retry cannot replace your first attempt.
+
+### PowerShell
+
+```powershell
+uv run --locked bfa run BFA-001 broken --evidence first-broken.json
+$brokenCode = $LASTEXITCODE
+uv run --locked bfa run BFA-001 fixed --evidence first-fixed.json
+$fixedCode = $LASTEXITCODE
+uv run --locked python scripts/first_run_report.py --broken first-broken.json --broken-exit $brokenCode --fixed first-fixed.json --fixed-exit $fixedCode
+```
+
+### Bash or zsh
+
+Run interactively with exit-on-error disabled so the expected exit 10 does not end the session.
+
+```sh
+uv run --locked bfa run BFA-001 broken --evidence first-broken.json
+broken_code=$?
+uv run --locked bfa run BFA-001 fixed --evidence first-fixed.json
+fixed_code=$?
+uv run --locked python scripts/first_run_report.py --broken first-broken.json --broken-exit "$broken_code" --fixed first-fixed.json --fixed-exit "$fixed_code"
+```
+
+The formatter only reads local files and prints the two checked lines. Complete the rest of the template yourself. Do not commit the files. If setup or a command fails, keep the original observation and use the blocker fields instead. The formatter cannot prove who ran the commands or where the files came from.

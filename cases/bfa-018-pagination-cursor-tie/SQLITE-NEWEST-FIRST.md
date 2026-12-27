@@ -22,6 +22,18 @@ boundary row. The regression checks `[4, 3]`, `[2, 1]`, `[6, 5]`, then an
 empty page, plus uniqueness. Cursor values and the page size are bound
 parameters, not interpolated SQL.
 
+### Why validate the page size?
+
+Binding a parameter still allows a [negative SQLite LIMIT](https://www.sqlite.org/lang_select.html#the_limit_clause)
+to return all remaining rows. A zero limit can look like the end of the feed.
+Both helpers reject these inputs before running a query. They accept positive
+integers through `2**63 - 1`, the largest integer SQLite can bind. Booleans,
+strings and floats raise `TypeError`. Out-of-range integers raise `ValueError`.
+
+Try a page size of three instead of two. The composite cursor returns
+`[4, 3, 2]`, then `[1, 6, 5]`, then `[]`. The boundaries move while the
+order and membership stay the same.
+
 This proves the seek logic for a fixed fixture only. It does not define
 what a client should see while rows are inserted or re-ordered, and it does
 not measure production performance. A live feed still needs an explicit

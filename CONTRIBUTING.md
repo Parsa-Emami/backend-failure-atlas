@@ -10,8 +10,13 @@
 ## Add one case
 
 ```sh
-uv run --locked python scripts/new_case.py BFA-006 database-deadlock "Database deadlock"
+uv run --locked python scripts/new_case.py auto cache-stampede "Cache stampede"
 ```
+
+The command prints the new directory. `auto` picks the first unused ID in this checkout,
+including existing drafts in its search. It cannot reserve an ID in another fork.
+Check for conflicting IDs before opening a pull request. If you have an agreed ID,
+supply it in place of `auto`.
 
 The scaffold is draft-only. Fill its contract and cite primary documentation. Add an isolated workload returning measured facts and an invariant that both variants share. Register the ready case in the lab registry, update the README index, and add repeatability, exact negative/positive assertions and a meaningful error test. Keep financial data, credentials and production endpoints out of fixtures. Do not add sleeps to make a race “usually” reproduce.
 

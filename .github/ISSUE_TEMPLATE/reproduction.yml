@@ -2,6 +2,10 @@ name: Reproduction problem
 description: Report a specific unexpected result in a synthetic lab
 title: "[Repro] "
 body:
+  - type: markdown
+    attributes:
+      value: |
+        For your first BFA-001 run or a setup blocker, share a sanitized report on [Issue #7](https://github.com/Parsa-Emami/backend-failure-atlas/issues/7).
   - type: input
     id: case
     attributes:

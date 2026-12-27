@@ -24,3 +24,21 @@ This pair runs two keyset queries over the same four immutable rows. Three rows 
 ## Boundaries
 
 The companion checks cover duplicate committed effects, lost updates, overselling, migration locks, circular waits, and timestamp-tied keyset pagination. The remaining cases use deliberately simpler engines; they make no PostgreSQL, network broker, or production-latency claim. PostgreSQL error states such as `55P03` and `40P01` are specific observations; unrelated setup, connection, and statement errors are not evidence for those cases.
+
+## Three migration arrival windows
+
+```sh
+uv run --locked --group postgres bfa postgres-migration --matrix --pg-bin "$(pg_config --bindir)"
+```
+
+This optional BFA-005 exercise emits six records. Each pair starts from 257 rows. A compatible writer inserts a new key during batch 1, 5 or 9 of a 32-row backfill. The last batch has one row. No sleeps determine the order. The broken migration keeps an exclusive table lock across all nine batches. The fixed migration commits each range separately and updates only the existing keys.
+
+| Observation | Exclusive lock | Committed ranges |
+| --- | --- | --- |
+| Foreground statement | 55P03 | ok |
+| Foreground rows | 0 | 1 |
+| Control rows after commit | 1 | 1 |
+| Total rows | 258 | 259 |
+| Incorrect or missing normalized values | 0 | 0 |
+
+The second session must still commit the control insert after the migration finishes. A different error, a missing control or a partial backfill cannot establish the intended failure. Inspect `server_version_num` to identify the measured server. CI repeats the matrix on PostgreSQL 16 and 17. The original two-record command and the general companion catalog are unchanged. This experiment does not measure throughput or guarantee lock-free arbitrary migrations.

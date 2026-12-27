@@ -56,3 +56,26 @@ class TestFirstRunReport(unittest.TestCase):
             self.assertEqual(self.invoke()[0], 1)
         self.paths[0].unlink()
         self.assertEqual(self.invoke()[0], 1)
+
+    def test_ambiguous_or_incomplete_json_cannot_confirm_a_pair(self):
+        fixed = self.records[1]
+        valid = json.dumps(fixed)
+        samples = [
+            '{"case_id":"PRIVATE",' + valid[1:],
+            valid.replace('"first_scope_effects": 1', '"first_scope_effects": 3, "first_scope_effects": 1'),
+            '{"extra": NaN,' + valid[1:],
+            json.dumps({k: v for k, v in fixed.items() if k != "diagnostic"}),
+        ]
+        for sample in samples:
+            with self.subTest(sample=sample):
+                self.paths[1].write_text(sample, encoding="utf-8")
+                code, output = self.invoke()
+                self.assertEqual(code, 1)
+                self.assertNotIn("Broken: exit=", output)
+
+    def test_evidence_size_limit_includes_the_last_allowed_byte(self):
+        payload = json.dumps(self.records[1]).encode("utf-8").ljust(16_384)
+        self.paths[1].write_bytes(payload)
+        self.assertEqual(self.invoke()[0], 0)
+        self.paths[1].write_bytes(payload + b" ")
+        self.assertEqual(self.invoke()[0], 1)

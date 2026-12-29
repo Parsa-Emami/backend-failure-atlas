@@ -30,3 +30,14 @@ jobs:
           TZ=Pacific/Auckland PYTHONHASHSEED=2 uv run --locked python scripts/build_site.py --output "$workspace/second"
           printf 'Atlas bundle audit for checkout %s\n' "$(git rev-parse HEAD)" | tee -a "$GITHUB_STEP_SUMMARY"
           uv run --locked python scripts/audit_pages_bundle.py "$workspace/first" "$workspace/second" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Compare wheel bytes and verify installed cases outside the checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          workspace="$(mktemp -d)"
+          trap 'rm -rf "$workspace"' EXIT
+          TZ=UTC PYTHONHASHSEED=1 uv build --wheel --out-dir "$workspace/one"
+          TZ=Pacific/Auckland PYTHONHASHSEED=2 uv build --wheel --out-dir "$workspace/two"
+          UV_PROJECT_ENVIRONMENT="$workspace/isolated" uv sync --locked --no-install-project --no-dev --python 3.12
+          uv pip install --offline --no-deps --python "$workspace/isolated/bin/python" "$workspace"/one/*.whl
+          python3 scripts/check_preview_wheel.py "$workspace"/one/*.whl "$workspace"/two/*.whl "$workspace/isolated/bin/bfa" | tee -a "$GITHUB_STEP_SUMMARY"

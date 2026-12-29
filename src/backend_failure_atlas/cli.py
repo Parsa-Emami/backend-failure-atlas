@@ -66,6 +66,7 @@ def main(argv: list[str] | None = None) -> int:
     verify.add_argument("case_id", nargs="?", type=str.upper)
     pg = sub.add_parser("postgres-migration", help="opt-in BFA-005 proof on a disposable PostgreSQL cluster")
     pg.add_argument("--pg-bin", type=Path, required=True)
+    pg.add_argument("--matrix", action="store_true", help="observe writes in the first, middle and final batches")
     pg_verify = sub.add_parser("postgres-verify", help="verify database companions in a disposable PostgreSQL cluster")
     pg_verify.add_argument("case_id", type=str.upper, nargs="?")
     pg_verify.add_argument("--pg-bin", type=Path, required=True)
@@ -90,7 +91,12 @@ def main(argv: list[str] | None = None) -> int:
                 if case is not None and case not in postgres.POSTGRES_CASES:
                     parser.error(f"case {case} has no PostgreSQL companion")
                 selected = (case,) if case else tuple(postgres.POSTGRES_CASES)
-                records = postgres.verify(args.pg_bin, selected)
+                if args.command == "postgres-migration" and args.matrix:
+                    records = postgres.migration_matrix(args.pg_bin)
+                    pair_count = len(postgres.ARRIVALS)
+                else:
+                    records = postgres.verify(args.pg_bin, selected)
+                    pair_count = len(selected)
             except (OSError, postgres.psycopg.Error, subprocess.SubprocessError) as exc:
                 print(f"infra_failure: PostgreSQL fixture: {type(exc).__name__}: {exc}", file=sys.stderr)
                 return 20
@@ -102,7 +108,7 @@ def main(argv: list[str] | None = None) -> int:
             print(json.dumps(records, indent=2, sort_keys=True))
             return 0 if [item["outcome"] for item in records] == [
                 "invariant_violation", "invariant_holds"
-            ] * len(selected) else 30
+            ] * pair_count else 30
         if args.command == "redis-verify":
             from . import redis
             if args.case_id is not None and args.case_id not in redis.REDIS_CASES:

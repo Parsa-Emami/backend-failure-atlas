@@ -4,3 +4,7 @@ __pycache__/
 dist/
 artifacts/
 *.egg-info/
+
+# Local observations from the first-run review
+/first-broken.json
+/first-fixed.json

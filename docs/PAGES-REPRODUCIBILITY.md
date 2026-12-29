@@ -14,3 +14,9 @@ uv run --locked python scripts/audit_pages_bundle.py /tmp/atlas-build-one /tmp/a
 ```
 
 No secrets, credential persistence, deployment permissions or artifact writes are needed. The pre-existing cross-platform, PostgreSQL, Redis and Pages deployment workflow remains separate.
+
+After both builds match, the same command executes ten new trials for each
+portable case and variant. It compares the entire JSON record, including
+observations and diagnostics, against the audited proof. Any difference stops
+the check and identifies the case, variant and trial. The total excludes the
+two site builds and does not count PostgreSQL or Redis companion runs.

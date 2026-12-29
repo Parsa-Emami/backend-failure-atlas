@@ -81,3 +81,18 @@ def test_audit_workflow_is_read_only_and_pinned():
                 if step["uses"].startswith("actions/checkout@"):
                     assert step["with"]["persist-credentials"] == "false"
     assert "secrets." not in source
+
+
+def test_tenth_trial_detects_observation_drift_even_with_same_verdict(generated):
+    trials = []
+
+    def changed(ident, variant):
+        trials.append((ident, variant))
+        result = AUDIT["evidence"](ident, variant)
+        if len(trials) == 10:
+            result["observed"]["unexpected"] = True
+        return result
+
+    with pytest.raises(ValueError, match="trial 10 differs"):
+        AUDIT["repeat_proofs"](generated, ROOT, changed)
+    assert len(trials) == 10 and len(set(trials)) == 1

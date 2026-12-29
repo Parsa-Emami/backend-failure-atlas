@@ -8,6 +8,7 @@ import sys
 
 from jsonschema import ValidationError
 
+from backend_failure_atlas.cli import evidence
 from backend_failure_atlas.contracts import catalog, validate
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -94,6 +95,28 @@ def audit(files, root):
     return {"cases": len(ready), "proofs": len(checked)}
 
 
+def repeat_proofs(files, root, run=evidence):
+    """Compare live portable observations to the complete audited proof on disk."""
+    count = 0
+    for ident, case in sorted(catalog(root).items()):
+        if case["status"] != "ready":
+            continue
+        for variant, outcome in OUTCOMES.items():
+            name = f'cases/{ident.lower()}-{case["slug"]}/{variant}.json'
+            expected = read_object(files[name])
+            require(expected.get("engine") == case["engine"] and
+                    expected.get("case_id") == ident and expected.get("variant") == variant and
+                    expected.get("outcome") == outcome, f"{name}: wrong trial identity")
+            canonical = json.dumps(expected, sort_keys=True, allow_nan=False)
+            for trial in range(1, 11):
+                current = run(ident, variant)
+                require(json.dumps(current, sort_keys=True, allow_nan=False) == canonical,
+                        f"{name}: trial {trial} differs from the published proof")
+                count += 1
+    require(count > 0, "No portable trials executed")
+    return count
+
+
 def compare(first, second):
     require(first.keys() == second.keys(), "Bundle file inventories differ between builds")
     for name in sorted(first):
@@ -110,10 +133,11 @@ def main():
         first, second = bundle_files(args.first), bundle_files(args.second)
         report = audit(first, ROOT)
         compare(first, second)
+        trials = repeat_proofs(first, ROOT)
     except (OSError, ValidationError, ValueError) as exc:
         parser.exit(1, f"Pages bundle audit failed: {exc}\n")
     print(f"Audited {report['cases']} ready labs and {report['proofs']} indexed proofs; "
-          f"all {len(first)} bundle files are byte-identical.")
+          f"{trials} fresh portable trials match the proofs; all {len(first)} bundle files are byte-identical.")
 
 
 if __name__ == "__main__":

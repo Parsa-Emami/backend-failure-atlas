@@ -1,0 +1,32 @@
+name: Atlas Pages reproducibility
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  atlas-pages-byte-parity:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@94527f2e458b27549849d47d273a16bec83a01e9 # v7
+        with:
+          enable-cache: false
+          version: "0.13.13"
+      - run: uv sync --locked --python 3.12
+      - name: Rebuild and audit the exact checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          workspace="$(mktemp -d)"
+          trap 'rm -rf "$workspace"' EXIT
+          TZ=UTC PYTHONHASHSEED=1 uv run --locked python scripts/build_site.py --output "$workspace/first"
+          TZ=Pacific/Auckland PYTHONHASHSEED=2 uv run --locked python scripts/build_site.py --output "$workspace/second"
+          printf 'Atlas bundle audit for checkout %s\n' "$(git rev-parse HEAD)" | tee -a "$GITHUB_STEP_SUMMARY"
+          uv run --locked python scripts/audit_pages_bundle.py "$workspace/first" "$workspace/second" | tee -a "$GITHUB_STEP_SUMMARY"

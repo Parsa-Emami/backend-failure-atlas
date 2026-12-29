@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+from collections.abc import Sequence
 import json
 import os
 from pathlib import Path
@@ -14,11 +15,12 @@ from yaml import YAMLError
 
 from .contracts import catalog, validate
 from .labs import ENGINE, LABS
+from .pairs import VARIANTS, EvidenceRecord, Variant, validate_pairs
 
 EXIT = {"invariant_holds": 0, "invariant_violation": 10, "infra_failure": 20, "test_failure": 30}
 
 
-def evidence(case_id: str, variant: str) -> dict:
+def evidence(case_id: str, variant: Variant) -> dict:
     workload, invariant = LABS[case_id]
     observed = {}
     detail = None
@@ -51,6 +53,36 @@ def write_atomic(path: Path, value: str) -> None:
     finally:
         if temporary:
             temporary.unlink(missing_ok=True)
+
+
+def print_provider_pairs(
+    root: Path, records: Sequence[EvidenceRecord], selected: tuple[str, ...], engine: str
+) -> int:
+    accepted = validate_pairs(root, records, [(case_id, engine) for case_id in selected])
+    print(json.dumps(records, indent=2, sort_keys=True))
+    return 0 if accepted else 30
+
+
+def validate_migration_matrix(
+    root: Path, records: Sequence[EvidenceRecord], arrivals: dict[str, int]
+) -> bool:
+    """Each arrival requires its own ordered pair, including the expected batch."""
+    if not arrivals or len(records) != 2 * len(arrivals):
+        raise ValueError("Incomplete migration matrix")
+    accepted = True
+    for index, (arrival, batch) in enumerate(arrivals.items()):
+        pair = records[2 * index : 2 * index + 2]
+        accepted &= validate_pairs(root, pair, [("BFA-005", "postgresql")])
+        for record in pair:
+            observed = record["observed"]
+            if (
+                not isinstance(observed, dict)
+                or observed.get("arrival") != arrival
+                or type(observed.get("batch")) is not int
+                or observed["batch"] != batch
+            ):
+                raise ValueError("Migration matrix window mismatch")
+    return accepted
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -93,22 +125,18 @@ def main(argv: list[str] | None = None) -> int:
                 selected = (case,) if case else tuple(postgres.POSTGRES_CASES)
                 if args.command == "postgres-migration" and args.matrix:
                     records = postgres.migration_matrix(args.pg_bin)
-                    pair_count = len(postgres.ARRIVALS)
+                    accepted = validate_migration_matrix(args.root, records, postgres.ARRIVALS)
+                    print(json.dumps(records, indent=2, sort_keys=True))
+                    return 0 if accepted else 30
                 else:
                     records = postgres.verify(args.pg_bin, selected)
-                    pair_count = len(selected)
             except (OSError, postgres.psycopg.Error, subprocess.SubprocessError) as exc:
                 print(f"infra_failure: PostgreSQL fixture: {type(exc).__name__}: {exc}", file=sys.stderr)
                 return 20
             except Exception as exc:
                 print(f"test_failure: PostgreSQL fixture: {type(exc).__name__}: {exc}", file=sys.stderr)
                 return 30
-            for item in records:
-                validate(args.root, "evidence", item)
-            print(json.dumps(records, indent=2, sort_keys=True))
-            return 0 if [item["outcome"] for item in records] == [
-                "invariant_violation", "invariant_holds"
-            ] * pair_count else 30
+            return print_provider_pairs(args.root, records, selected, "postgresql")
         if args.command == "redis-verify":
             from . import redis
             if args.case_id is not None and args.case_id not in redis.REDIS_CASES:
@@ -122,12 +150,7 @@ def main(argv: list[str] | None = None) -> int:
             except (ValueError, redis.RedisProtocolError) as exc:
                 print(f"test_failure: Redis fixture: {type(exc).__name__}: {exc}", file=sys.stderr)
                 return 30
-            for item in records:
-                validate(args.root, "evidence", item)
-            print(json.dumps(records, indent=2, sort_keys=True))
-            return 0 if [item["outcome"] for item in records] == [
-                "invariant_violation", "invariant_holds"
-            ] * len(selected) else 30
+            return print_provider_pairs(args.root, records, selected, "redis")
         if args.case_id is not None and args.case_id not in LABS:
             parser.error(f"case {args.case_id} is not executable")
         if args.command == "run":
@@ -140,11 +163,9 @@ def main(argv: list[str] | None = None) -> int:
             return EXIT[record["outcome"]]
         success = True
         for ident in ([args.case_id] if args.case_id else sorted(LABS)):
-            records = [evidence(ident, v) for v in ("broken", "fixed")]
-            for record in records:
-                validate(args.root, "evidence", record)
-            outcomes = [r["outcome"] for r in records]
-            success &= outcomes == ["invariant_violation", "invariant_holds"]
+            records = [evidence(ident, variant) for variant in VARIANTS]
+            success &= validate_pairs(args.root, records, [(ident, ENGINE[ident])])
+            outcomes = [record["outcome"] for record in records]
             print(f"{ident}: {outcomes[0]} → {outcomes[1]}")
         return 0 if success else 30
     except (OSError, sqlite3.Error) as exc:

@@ -63,6 +63,28 @@ def print_provider_pairs(
     return 0 if accepted else 30
 
 
+def validate_migration_matrix(
+    root: Path, records: Sequence[EvidenceRecord], arrivals: dict[str, int]
+) -> bool:
+    """Each arrival requires its own ordered pair, including the expected batch."""
+    if not arrivals or len(records) != 2 * len(arrivals):
+        raise ValueError("Incomplete migration matrix")
+    accepted = True
+    for index, (arrival, batch) in enumerate(arrivals.items()):
+        pair = records[2 * index : 2 * index + 2]
+        accepted &= validate_pairs(root, pair, [("BFA-005", "postgresql")])
+        for record in pair:
+            observed = record["observed"]
+            if (
+                not isinstance(observed, dict)
+                or observed.get("arrival") != arrival
+                or type(observed.get("batch")) is not int
+                or observed["batch"] != batch
+            ):
+                raise ValueError("Migration matrix window mismatch")
+    return accepted
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Check synthetic backend-failure invariants.")
     parser.add_argument("--root", type=Path, default=Path.cwd(), help="repository checkout")
@@ -76,6 +98,7 @@ def main(argv: list[str] | None = None) -> int:
     verify.add_argument("case_id", nargs="?", type=str.upper)
     pg = sub.add_parser("postgres-migration", help="opt-in BFA-005 proof on a disposable PostgreSQL cluster")
     pg.add_argument("--pg-bin", type=Path, required=True)
+    pg.add_argument("--matrix", action="store_true", help="observe writes in the first, middle and final batches")
     pg_verify = sub.add_parser("postgres-verify", help="verify database companions in a disposable PostgreSQL cluster")
     pg_verify.add_argument("case_id", type=str.upper, nargs="?")
     pg_verify.add_argument("--pg-bin", type=Path, required=True)
@@ -100,7 +123,13 @@ def main(argv: list[str] | None = None) -> int:
                 if case is not None and case not in postgres.POSTGRES_CASES:
                     parser.error(f"case {case} has no PostgreSQL companion")
                 selected = (case,) if case else tuple(postgres.POSTGRES_CASES)
-                records = postgres.verify(args.pg_bin, selected)
+                if args.command == "postgres-migration" and args.matrix:
+                    records = postgres.migration_matrix(args.pg_bin)
+                    accepted = validate_migration_matrix(args.root, records, postgres.ARRIVALS)
+                    print(json.dumps(records, indent=2, sort_keys=True))
+                    return 0 if accepted else 30
+                else:
+                    records = postgres.verify(args.pg_bin, selected)
             except (OSError, postgres.psycopg.Error, subprocess.SubprocessError) as exc:
                 print(f"infra_failure: PostgreSQL fixture: {type(exc).__name__}: {exc}", file=sys.stderr)
                 return 20

@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from backend_failure_atlas import redis
-from backend_failure_atlas.cli import evidence, main
+from backend_failure_atlas.cli import evidence, main, validate_migration_matrix
 from backend_failure_atlas.pairs import validate_pairs
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -71,3 +71,27 @@ def test_redis_command_keeps_bad_verdict_inspectable_but_rejects_bad_identity(
     streams = capsys.readouterr()
     assert streams.out == ""
     assert "Evidence identity mismatch" in streams.err
+
+
+def test_migration_matrix_requires_every_window_once_and_in_order():
+    arrivals = {"first": 1, "middle": 5, "last": 9}
+    matrix = [
+        dict(
+            item,
+            engine="postgresql",
+            case_id="BFA-005",
+            observed={"arrival": arrival, "batch": batch},
+        )
+        for arrival, batch in arrivals.items()
+        for item in records()
+    ]
+    assert validate_migration_matrix(ROOT, matrix, arrivals)
+    for bad in (matrix[:4], matrix[:2] * 3, matrix[2:] + matrix[:2]):
+        with pytest.raises(ValueError, match="matrix"):
+            validate_migration_matrix(ROOT, bad, arrivals)
+    matrix[0]["outcome"] = "test_failure"
+    matrix[0]["diagnostic"] = "UnexpectedMigrationWindow"
+    assert not validate_migration_matrix(ROOT, matrix, arrivals)
+    matrix[-1]["observed"]["batch"] = True
+    with pytest.raises(ValueError, match="window"):
+        validate_migration_matrix(ROOT, matrix, arrivals)

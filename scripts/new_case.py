@@ -8,12 +8,23 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def available_id(cases: Path) -> str:
+    occupied = {path.name[:7].upper() for path in cases.glob("bfa-[0-9][0-9][0-9]-*")}
+    for number in range(1, 1000):
+        ident = f"BFA-{number:03d}"
+        if ident not in occupied:
+            return ident
+    raise ValueError("No unused case ID in BFA-001 through BFA-999")
+
+
 def scaffold(root: Path, ident: str, slug: str, title: str) -> Path:
+    cases = root / "cases"
+    if ident == "auto":
+        ident = available_id(cases)
     if not re.fullmatch(r"BFA-(?!000)[0-9]{3}", ident):
         raise ValueError("Expected BFA-001 through BFA-999")
     if not re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", slug) or not title.strip():
         raise ValueError("Expected a lower-case slug and nonempty title")
-    cases = root / "cases"
     if any(cases.glob(f"{ident.lower()}-*")):
         raise ValueError("Case ID already exists")
     template = json.loads((cases / "_template/case.yaml").read_text(encoding="utf-8"))
@@ -29,7 +40,7 @@ def scaffold(root: Path, ident: str, slug: str, title: str) -> Path:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("id")
+    parser.add_argument("id", help="BFA-001 through BFA-999 or auto for the first unused ID")
     parser.add_argument("slug")
     parser.add_argument("title")
     args = parser.parse_args()

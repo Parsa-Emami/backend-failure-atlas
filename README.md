@@ -4,7 +4,7 @@
 
 [Try duplicate payments in your browser](https://parsa-emami.github.io/backend-failure-atlas/cases/bfa-001-duplicate-payment/index.html) · [Browse all labs](https://parsa-emami.github.io/backend-failure-atlas/) · [Run locally](#verify-the-first-failure)
 
-**Status: public development preview, not a stable or tagged release.** The browser shows pre-generated evidence; run the lab locally for a fresh result. [Release gates](docs/ROADMAP.md) · [Independent first-run review](docs/FIRST-RUN-REVIEW.md)
+**Status: public development preview, not a stable or tagged release.** The browser shows pre-generated evidence; run the lab locally for a fresh result. [Release gates](docs/ROADMAP.md) · [Independent first-run review](docs/FIRST-RUN-REVIEW.md) · [Format local results](docs/FIRST-RUN-REVIEW.md#optional-local-formatter)
 
 [![Backend Failure Atlas duplicate-payment case: 3 ledger entries broken, 1 fixed](docs/images/duplicate-payment-preview.webp)](https://parsa-emami.github.io/backend-failure-atlas/cases/bfa-001-duplicate-payment/index.html)
 
@@ -68,7 +68,7 @@ Export a fresh record: `uv run --locked bfa run BFA-001 fixed --evidence result.
 | [BFA-015 Poison message requeue](cases/bfa-015-poison-message-requeue/case.yaml) | Healthy work processed in two delivery slots: **0 → 1** |
 | [BFA-016 Out-of-order state events](cases/bfa-016-out-of-order-events/case.yaml) | Projection revision after old snapshot: **1 → 2** |
 | [BFA-017 Replica read after write](cases/bfa-017-replica-read-after-write/case.yaml) | Writer's read revision: **1 → 2**; unrelated reads stay at 1 |
-| [BFA-018 Pagination cursor ties](cases/bfa-018-pagination-cursor-tie/case.yaml) | Rows seen across two pages: **3 → 4** |
+| [BFA-018 Pagination cursor ties](cases/bfa-018-pagination-cursor-tie/case.yaml) | Rows seen across two pages: **3 → 4** · [Newest-first SQLite companion](cases/bfa-018-pagination-cursor-tie/SQLITE-NEWEST-FIRST.md) |
 | [BFA-019 Saga compensation](cases/bfa-019-saga-compensation/case.yaml) | Inventory recovered after failed payment: **1 → 2** |
 | [BFA-020 Checkpoint resume gap](cases/bfa-020-checkpoint-off-by-one/case.yaml) | Durable sequence after restart: **ac → abc** |
 
@@ -105,5 +105,5 @@ uv run --locked python scripts/build_site.py
 
 - **Safety:** local, synthetic data only. Do not treat the examples as audited production code, point adaptations at live systems, or post private logs. [Security policy and private reporting](SECURITY.md)
 - **Limitations:** the CLI expects a checkout with its catalog and schemas. Real PostgreSQL checks cover only the named companions, not all twenty cases. First-run reviewer acceptance is separate from CI; the [v0.1.0 gates](docs/ROADMAP.md#30--60--90-checkpoints) still apply.
-- **Help improve it:** report the first attempted setup, successful or blocked, on [Issue #7](https://github.com/Parsa-Emami/backend-failure-atlas/issues/7). [Contributor guide](CONTRIBUTING.md) · [Starter docs task](https://github.com/Parsa-Emami/backend-failure-atlas/issues/10) · [Discussion](https://github.com/Parsa-Emami/backend-failure-atlas/discussions/9) · [Support](docs/SUPPORT.md)
+- **Help improve it:** report the first attempted setup, successful or blocked, on [Issue #7](https://github.com/Parsa-Emami/backend-failure-atlas/issues/7). [Contributor guide](CONTRIBUTING.md) · [Pair on a regression test](CONTRIBUTING.md#pair-on-a-regression-test) · [Discussion](https://github.com/Parsa-Emami/backend-failure-atlas/discussions/9) · [Support](docs/SUPPORT.md)
 - **Maintainer:** [Parsa Emami](https://github.com/Parsa-Emami). **License:** [Apache-2.0](LICENSE).

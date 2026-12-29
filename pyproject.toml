@@ -22,7 +22,13 @@ quality = [
 ]
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/backend_failure_atlas"]
+include = ["src/backend_failure_atlas/*.py", "cases/bfa-*/case.yaml", "schemas/*.schema.json"]
+dev-mode-dirs = ["src"]
+
+[tool.hatch.build.targets.wheel.sources]
+"src/backend_failure_atlas" = "backend_failure_atlas"
+"cases" = "backend_failure_atlas/data/cases"
+"schemas" = "backend_failure_atlas/data/schemas"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

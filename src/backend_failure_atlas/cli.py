@@ -85,9 +85,17 @@ def validate_migration_matrix(
     return accepted
 
 
+def default_root() -> Path:
+    """Read the installed catalog or the editable checkout, independent of cwd."""
+    module = Path(__file__).resolve()
+    if module.parent.parent.name == "src" and not (module.parent / "data").exists():
+        return module.parents[2]
+    return module.parent / "data"
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Check synthetic backend-failure invariants.")
-    parser.add_argument("--root", type=Path, default=Path.cwd(), help="repository checkout")
+    parser.add_argument("--root", type=Path, default=default_root(), help="explicit case and schema checkout")
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("list")
     run = sub.add_parser("run")

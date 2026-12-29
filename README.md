@@ -47,6 +47,8 @@ Exit **20** means a dependency or environment problem; **30** means an unexpecte
 
 Export a fresh record: `uv run --locked bfa run BFA-001 fixed --evidence result.json`. Compare with the [published broken JSON](https://parsa-emami.github.io/backend-failure-atlas/cases/bfa-001-duplicate-payment/broken.json) and [fixed JSON](https://parsa-emami.github.io/backend-failure-atlas/cases/bfa-001-duplicate-payment/fixed.json). Here JSON and the CLI are public interfaces; there is no hosted API.
 
+See [development wheel installation and release checks](docs/RELEASE-REHEARSAL.md) to verify the installed CLI outside a checkout.
+
 ## Cases
 
 | Case | What changes from broken to fixed |
